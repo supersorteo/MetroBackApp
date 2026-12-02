@@ -15,6 +15,7 @@ public record CreatePayPalPaymentRequest(
         /* @NotBlank */ @Size(max = 40) String payerPhone,
         /* @NotBlank */ @Size(max = 40) String payerDocument,
         @NotBlank @Size(max = 120) String province,
-        @Size(max = 500) String callbackUrl
+        @Size(max = 500) String callbackUrl,
+        @Size(max = 20) String sourceCode
 ) {
 }

@@ -2,7 +2,6 @@ package com.example.bdMetro.payments.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -10,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +22,7 @@ import com.example.bdMetro.payments.dto.PayPalPaymentStatusResponse;
 import com.example.bdMetro.payments.entity.PayPalPaymentOrder;
 import com.example.bdMetro.payments.repository.PayPalPaymentOrderRepository;
 import com.example.bdMetro.repository.AccessCodeRepository;
+import com.example.bdMetro.services.AuthenticationService;
 import com.fasterxml.jackson.databind.JsonNode;
 
 @Service
@@ -38,19 +37,22 @@ public class PayPalPaymentService {
     private final MembershipCatalogProperties catalogProperties;
     private final PayPalProperties payPalProperties;
     private final PayPalClient payPalClient;
+    private final AuthenticationService authenticationService;
 
     public PayPalPaymentService(
             PayPalPaymentOrderRepository orderRepository,
             AccessCodeRepository accessCodeRepository,
             MembershipCatalogProperties catalogProperties,
             PayPalProperties payPalProperties,
-            PayPalClient payPalClient
+            PayPalClient payPalClient,
+            AuthenticationService authenticationService
     ) {
         this.orderRepository    = orderRepository;
         this.accessCodeRepository = accessCodeRepository;
         this.catalogProperties  = catalogProperties;
         this.payPalProperties   = payPalProperties;
         this.payPalClient       = payPalClient;
+        this.authenticationService = authenticationService;
     }
 
     @Transactional
@@ -83,6 +85,9 @@ public class PayPalPaymentService {
         order.setPayerPhone(request.payerPhone() != null ? request.payerPhone().trim() : "");
         order.setPayerDocument(request.payerDocument() != null ? request.payerDocument().trim() : "");
         order.setProvince(request.province().trim());
+        if (request.sourceCode() != null && !request.sourceCode().isBlank()) {
+            order.setSourceCode(request.sourceCode().trim().toUpperCase(Locale.ROOT));
+        }
         orderRepository.save(order);
 
         String accessToken = payPalClient.getAccessToken();
@@ -149,30 +154,15 @@ public class PayPalPaymentService {
     }
 
     private void issueOrRenewAccess(PayPalPaymentOrder order) {
-        AccessCode existing = accessCodeRepository.findByEmail(order.getPayerEmail());
-        if (existing != null) {
-            validateExistingAccessCountry(existing, order.getCountryCode());
-            LocalDate base = existing.getFechaVencimiento() != null && existing.getFechaVencimiento().isAfter(LocalDate.now())
-                    ? existing.getFechaVencimiento() : LocalDate.now();
-            existing.setTelefono(order.getPayerPhone());
-            existing.setPais(expandCountry(order.getCountryCode()));
-            existing.setProvincia(order.getProvince());
-            existing.setFechaRegistro(LocalDate.now());
-            existing.setFechaVencimiento(base.plusMonths(order.getPlanMonths()));
-            accessCodeRepository.save(existing);
-            order.setAccessCode(existing.getCode());
-            return;
-        }
-        AccessCode code = new AccessCode();
-        code.setCode(generateUniqueCode(order.getPlanMonths()));
-        code.setEmail(order.getPayerEmail());
-        code.setTelefono(order.getPayerPhone());
-        code.setPais(expandCountry(order.getCountryCode()));
-        code.setProvincia(order.getProvince());
-        code.setFechaRegistro(LocalDate.now());
-        code.setFechaVencimiento(LocalDate.now().plusMonths(order.getPlanMonths()));
-        accessCodeRepository.save(code);
-        order.setAccessCode(code.getCode());
+        String code = authenticationService.provisionAccessCode(
+                order.getPayerEmail(),
+                order.getPayerPhone(),
+                order.getCountryCode(),
+                order.getProvince(),
+                order.getPlanMonths(),
+                order.getSourceCode()
+        );
+        order.setAccessCode(code);
     }
 
     private Map<String, Object> buildOrderPayload(PayPalPaymentOrder order, String callbackUrl) {
@@ -312,16 +302,6 @@ public class PayPalPaymentService {
             case "COLOMBIA", "CO" -> "CO";
             default -> country.trim().toUpperCase(Locale.ROOT);
         };
-    }
-
-    private String generateUniqueCode(int planMonths) {
-        int len = planMonths <= 3 ? 5 : planMonths <= 6 ? 6 : 7;
-        String alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        while (true) {
-            StringBuilder sb = new StringBuilder(len);
-            for (int i = 0; i < len; i++) sb.append(alpha.charAt(ThreadLocalRandom.current().nextInt(alpha.length())));
-            if (accessCodeRepository.findByCode(sb.toString()) == null) return sb.toString();
-        }
     }
 
     private String text(JsonNode node, String field) {

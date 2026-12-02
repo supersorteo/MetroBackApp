@@ -78,6 +78,9 @@ public class MembershipPaymentOrder {
     @Column(length = 40)
     private String accessCode;
 
+    @Column(name = "source_code", length = 20)
+    private String sourceCode;
+
     private LocalDateTime paidAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -251,6 +254,14 @@ public class MembershipPaymentOrder {
 
     public void setAccessCode(String accessCode) {
         this.accessCode = accessCode;
+    }
+
+    public String getSourceCode() {
+        return sourceCode;
+    }
+
+    public void setSourceCode(String sourceCode) {
+        this.sourceCode = sourceCode;
     }
 
     public LocalDateTime getPaidAt() {

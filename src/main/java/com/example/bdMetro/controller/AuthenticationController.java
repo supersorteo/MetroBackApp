@@ -429,4 +429,19 @@ public class AuthenticationController {
         }
     }
 
+    @PostMapping("/admin/codes/{sourceCode}/force-migrate-to/{destCode}")
+    public ResponseEntity<?> forceMigrate(
+            @PathVariable String sourceCode,
+            @PathVariable String destCode) {
+        try {
+            authenticationService.forceMigrate(sourceCode, destCode);
+            return ResponseEntity.ok(Map.of("message", "Migración completada"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error en la migración: " + e.getMessage()));
+        }
+    }
+
 }

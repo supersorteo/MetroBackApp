@@ -3,8 +3,10 @@ package com.example.bdMetro.services;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.security.SecureRandom;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
@@ -18,6 +20,8 @@ import com.example.bdMetro.entity.AccessCode;
 import com.example.bdMetro.entity.Empresa;
 import com.example.bdMetro.entity.UserSession;
 import com.example.bdMetro.repository.AccessCodeRepository;
+import com.example.bdMetro.repository.AjustePrecioListaRepository;
+import com.example.bdMetro.repository.AjustePrecioPersonalizadaRepository;
 import com.example.bdMetro.repository.CalculoMaterialRepository;
 import com.example.bdMetro.repository.ClienteRepository;
 import com.example.bdMetro.repository.EmpresaRepository;
@@ -37,11 +41,15 @@ public class AuthenticationService {
     @Autowired private UserTareaRepository userTareaRepository;
     @Autowired private TareaPersonalizadaRepository tareaPersonalizadaRepository;
     @Autowired private CalculoMaterialRepository calculoMaterialRepository;
+    @Autowired private AjustePrecioListaRepository ajustePrecioListaRepository;
+    @Autowired private AjustePrecioPersonalizadaRepository ajustePrecioPersonalizadaRepository;
     @Autowired private UserSessionRepository userSessionRepository;
     @Autowired private CloudinaryService cloudinaryService;
+    @Autowired private AdminSseService adminSseService;
 
     private static final int MAX_DEVICES = 2;
     private static final int SESSION_TIMEOUT_MINUTES = 30;
+    private static final SecureRandom SECURE_RNG = new SecureRandom();
 
     private String norm(String code) {
         return code == null ? null : code.trim().toUpperCase();
@@ -522,5 +530,155 @@ public class AuthenticationService {
             throw new IllegalArgumentException(
                     "El codigo debe tener 5 caracteres (3 meses), 6 caracteres (6 meses) o 7 caracteres (12 meses)");
         }
+    }
+
+    // ── Provisión de acceso post-pago ──────────────────────────────────────────
+
+    @Transactional
+    public String provisionAccessCode(
+            String payerEmail,
+            String payerPhone,
+            String countryCode,
+            String province,
+            int planMonths,
+            String sourceCode
+    ) {
+        String normEmail = normalizeEmail(payerEmail);
+        AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
+
+        // CASO 1 — email coincide + código regular → renovar in-place
+        if (existing != null && !existing.isLegacy()) {
+            LocalDate base = existing.getFechaVencimiento() != null
+                    && existing.getFechaVencimiento().isAfter(LocalDate.now())
+                    ? existing.getFechaVencimiento() : LocalDate.now();
+            existing.setTelefono(payerPhone);
+            existing.setPais(CountryCatalog.displayName(countryCode));
+            existing.setProvincia(province);
+            existing.setFechaRegistro(LocalDate.now());
+            existing.setFechaVencimiento(base.plusMonths(planMonths));
+            accessCodeRepository.save(existing);
+            adminSseService.broadcast("code-paid",
+                    Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
+            return existing.getCode();
+        }
+
+        // CASO 2 — email coincide + código legacy → migrar a código nuevo
+        if (existing != null && existing.isLegacy()) {
+            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths);
+        }
+
+        // CASO 3 — email no coincide pero sourceCode proporcionado (legacy o regular con email distinto)
+        // Solo migrar si el código fuente está vencido O vence en los próximos 7 días (ventana del banner).
+        // Protege contra IDOR: códigos con vigencia mayor a 7 días no son migrables automáticamente.
+        if (sourceCode != null && !sourceCode.isBlank()) {
+            AccessCode source = accessCodeRepository.findByCodeIgnoreCase(norm(sourceCode));
+            if (source != null && source.getEmail() != null
+                    && source.getFechaVencimiento() != null
+                    && !source.getFechaVencimiento().isAfter(LocalDate.now().plusDays(7))) {
+                return migrateToNewCode(source, normEmail, payerPhone, countryCode, province, planMonths);
+            }
+        }
+
+        // CASO 4 — email no existe en DB → crear código nuevo
+        String newCode = generateUniquePaymentCode(planMonths);
+        AccessCode ac = new AccessCode();
+        ac.setCode(newCode);
+        ac.setEmail(normEmail);
+        ac.setTelefono(payerPhone);
+        ac.setPais(CountryCatalog.displayName(countryCode));
+        ac.setProvincia(province);
+        ac.setFechaRegistro(LocalDate.now());
+        ac.setFechaVencimiento(LocalDate.now().plusMonths(planMonths));
+        accessCodeRepository.save(ac);
+        adminSseService.broadcast("code-paid",
+                Map.of("pais", ac.getPais() != null ? ac.getPais() : ""));
+        return newCode;
+    }
+
+    private String migrateToNewCode(
+            AccessCode source, String newEmail, String phone,
+            String countryCode, String province, int planMonths) {
+
+        String newCodeStr = generateUniquePaymentCode(planMonths);
+        String normSource = norm(source.getCode());
+
+        empresaRepository.updateUserCode(normSource, newCodeStr);
+        clienteRepository.updateUserCode(normSource, newCodeStr);
+        presupuestoRepository.updateUserCode(normSource, newCodeStr);
+        tareaPersonalizadaRepository.updateUserCode(normSource, newCodeStr);
+        userTareaRepository.updateUserCode(normSource, newCodeStr);
+        calculoMaterialRepository.updateUserCode(normSource, newCodeStr);
+        ajustePrecioListaRepository.updateUserCode(normSource, newCodeStr);
+        ajustePrecioPersonalizadaRepository.updateUserCode(normSource, newCodeStr);
+
+        source.setEmail(null);
+        accessCodeRepository.saveAndFlush(source);
+
+        AccessCode newAc = new AccessCode();
+        newAc.setCode(newCodeStr);
+        newAc.setEmail(newEmail);
+        newAc.setTelefono(phone);
+        newAc.setPais(CountryCatalog.displayName(countryCode));
+        newAc.setProvincia(province);
+        newAc.setSelectedEmpresaId(source.getSelectedEmpresaId());
+        newAc.setSelectedClienteId(source.getSelectedClienteId());
+        newAc.setMaxDevices(source.getMaxDevices());
+        newAc.setFechaRegistro(LocalDate.now());
+        newAc.setFechaVencimiento(LocalDate.now().plusMonths(planMonths));
+        accessCodeRepository.save(newAc);
+
+        userSessionRepository.deleteByAccessCodeCode(normSource);
+        accessCodeRepository.delete(source);
+
+        adminSseService.broadcast("code-paid",
+                Map.of("pais", newAc.getPais() != null ? newAc.getPais() : ""));
+        return newCodeStr;
+    }
+
+    private String generateUniquePaymentCode(int planMonths) {
+        int length = planMonths <= 3 ? 5 : planMonths <= 6 ? 6 : 7;
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        while (true) {
+            StringBuilder sb = new StringBuilder(length);
+            for (int i = 0; i < length; i++)
+                sb.append(alphabet.charAt(SECURE_RNG.nextInt(alphabet.length())));
+            if (accessCodeRepository.findByCode(sb.toString()) == null) return sb.toString();
+        }
+    }
+
+    @Transactional
+    public void forceMigrate(String sourceCode, String destCode) {
+        String normSource = norm(sourceCode);
+        String normDest   = norm(destCode);
+
+        AccessCode source = accessCodeRepository.findByCodeIgnoreCase(normSource);
+        if (source == null) throw new IllegalArgumentException("Código fuente no existe: " + normSource);
+        if (source.getEmail() == null) throw new IllegalArgumentException("Código fuente no tiene email asociado.");
+
+        AccessCode dest = accessCodeRepository.findByCodeIgnoreCase(normDest);
+        if (dest == null) throw new IllegalArgumentException("Código destino no existe: " + normDest);
+
+        String emailToTransfer = source.getEmail();
+
+        empresaRepository.updateUserCode(normSource, normDest);
+        clienteRepository.updateUserCode(normSource, normDest);
+        presupuestoRepository.updateUserCode(normSource, normDest);
+        tareaPersonalizadaRepository.updateUserCode(normSource, normDest);
+        userTareaRepository.updateUserCode(normSource, normDest);
+        calculoMaterialRepository.updateUserCode(normSource, normDest);
+        ajustePrecioListaRepository.updateUserCode(normSource, normDest);
+        ajustePrecioPersonalizadaRepository.updateUserCode(normSource, normDest);
+
+        source.setEmail(null);
+        accessCodeRepository.saveAndFlush(source);
+
+        dest.setEmail(emailToTransfer);
+        dest.setSelectedEmpresaId(source.getSelectedEmpresaId());
+        dest.setSelectedClienteId(source.getSelectedClienteId());
+        dest.setMaxDevices(source.getMaxDevices());
+        accessCodeRepository.save(dest);
+
+        userSessionRepository.deleteByAccessCodeCode(normSource);
+        accessCodeRepository.delete(source);
     }
 }

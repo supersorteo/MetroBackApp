@@ -2,14 +2,12 @@ package com.example.bdMetro.payments.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +27,7 @@ import com.example.bdMetro.payments.entity.MembershipPaymentOrder;
 import com.example.bdMetro.payments.repository.MembershipPaymentOrderRepository;
 import com.example.bdMetro.repository.AccessCodeRepository;
 import com.example.bdMetro.repository.AdminPanelRepository;
+import com.example.bdMetro.services.AuthenticationService;
 import com.fasterxml.jackson.databind.JsonNode;
 
 @Service
@@ -47,6 +46,7 @@ public class MembershipPaymentService {
     private final MercadoPagoWebhookSignatureService webhookSignatureService;
     private final FxRateService fxRateService;
     private final AdminPanelRepository adminPanelRepository;
+    private final AuthenticationService authenticationService;
     private final String appBaseUrl;
 
     public MembershipPaymentService(
@@ -58,6 +58,7 @@ public class MembershipPaymentService {
             MercadoPagoWebhookSignatureService webhookSignatureService,
             FxRateService fxRateService,
             AdminPanelRepository adminPanelRepository,
+            AuthenticationService authenticationService,
             @Value("${app.base-url:http://localhost:8080}") String appBaseUrl
     ) {
         this.orderRepository = orderRepository;
@@ -68,6 +69,7 @@ public class MembershipPaymentService {
         this.webhookSignatureService = webhookSignatureService;
         this.fxRateService = fxRateService;
         this.adminPanelRepository = adminPanelRepository;
+        this.authenticationService = authenticationService;
         this.appBaseUrl = appBaseUrl;
     }
 
@@ -118,6 +120,9 @@ public class MembershipPaymentService {
         order.setProvince(request.province().trim());
         order.setCallbackUrl(callbackUrl);
         order.setNotificationUrl(notificationUrl);
+        if (request.sourceCode() != null && !request.sourceCode().isBlank()) {
+            order.setSourceCode(request.sourceCode().trim().toUpperCase(Locale.ROOT));
+        }
         orderRepository.save(order);
 
         JsonNode preference = mercadoPagoClient.createPreference(buildPreferencePayload(order, countryCatalog));
@@ -256,52 +261,16 @@ public class MembershipPaymentService {
     }
 
     private void issueOrRenewAccess(MembershipPaymentOrder order) {
-        AccessCode existingByEmail = accessCodeRepository.findByEmail(order.getPayerEmail());
-        if (existingByEmail != null) {
-            validateExistingAccessCountry(existingByEmail, order.getCountryCode());
-            LocalDate baseDate = existingByEmail.getFechaVencimiento() != null && existingByEmail.getFechaVencimiento().isAfter(LocalDate.now())
-                    ? existingByEmail.getFechaVencimiento()
-                    : LocalDate.now();
-
-            existingByEmail.setTelefono(order.getPayerPhone());
-            existingByEmail.setPais(expandCountry(order.getCountryCode()));
-            existingByEmail.setProvincia(order.getProvince());
-            existingByEmail.setFechaRegistro(LocalDate.now());
-            existingByEmail.setFechaVencimiento(baseDate.plusMonths(order.getPlanMonths()));
-            accessCodeRepository.save(existingByEmail);
-            order.setAccessCode(existingByEmail.getCode());
-            log.info("[CODIGO] Renovado para email={} | codigo={} | vence={}",
-                    order.getPayerEmail(), existingByEmail.getCode(), existingByEmail.getFechaVencimiento());
-            return;
-        }
-
-        AccessCode accessCode = new AccessCode();
-        accessCode.setCode(generateUniqueCode(order.getPlanMonths()));
-        accessCode.setEmail(order.getPayerEmail());
-        accessCode.setTelefono(order.getPayerPhone());
-        accessCode.setPais(expandCountry(order.getCountryCode()));
-        accessCode.setProvincia(order.getProvince());
-        accessCode.setFechaRegistro(LocalDate.now());
-        accessCode.setFechaVencimiento(LocalDate.now().plusMonths(order.getPlanMonths()));
-        accessCodeRepository.save(accessCode);
-        order.setAccessCode(accessCode.getCode());
-        log.info("[CODIGO] Generado nuevo | email={} | codigo={} | vence={}",
-                order.getPayerEmail(), accessCode.getCode(), accessCode.getFechaVencimiento());
-    }
-
-    private String generateUniqueCode(int planMonths) {
-        int codeLength = planMonths <= 3 ? 5 : planMonths <= 6 ? 6 : 7;
-        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-        while (true) {
-            StringBuilder code = new StringBuilder(codeLength);
-            for (int index = 0; index < codeLength; index++) {
-                code.append(alphabet.charAt(ThreadLocalRandom.current().nextInt(alphabet.length())));
-            }
-            if (accessCodeRepository.findByCode(code.toString()) == null) {
-                return code.toString();
-            }
-        }
+        String code = authenticationService.provisionAccessCode(
+                order.getPayerEmail(),
+                order.getPayerPhone(),
+                order.getCountryCode(),
+                order.getProvince(),
+                order.getPlanMonths(),
+                order.getSourceCode()
+        );
+        order.setAccessCode(code);
+        log.info("[CODIGO] Provisionado | email={} | codigo={}", order.getPayerEmail(), code);
     }
 
     private MembershipCatalogProperties.CountryCatalog getCountryCatalog(String countryCode) {

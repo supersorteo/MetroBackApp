@@ -48,6 +48,7 @@ public class PayPalPaymentOrder {
     private String province;
     private String approvalUrl;
     private String accessCode;
+    private String sourceCode;
 
     @Column(columnDefinition = "TEXT")
     private String rawProviderPayload;
@@ -97,6 +98,8 @@ public class PayPalPaymentOrder {
     public void setApprovalUrl(String approvalUrl) { this.approvalUrl = approvalUrl; }
     public String getAccessCode() { return accessCode; }
     public void setAccessCode(String accessCode) { this.accessCode = accessCode; }
+    public String getSourceCode() { return sourceCode; }
+    public void setSourceCode(String sourceCode) { this.sourceCode = sourceCode; }
     public String getRawProviderPayload() { return rawProviderPayload; }
     public void setRawProviderPayload(String rawProviderPayload) { this.rawProviderPayload = rawProviderPayload; }
     public LocalDateTime getPaidAt() { return paidAt; }
