@@ -264,6 +264,9 @@ public class AuthenticationService {
         if (newAc.getPais() == null || newAc.getPais().isBlank()) {
             newAc.setPais(paisToTransfer);
         }
+        newAc.setSelectedEmpresaId(expired.getSelectedEmpresaId());
+        newAc.setSelectedClienteId(expired.getSelectedClienteId());
+        newAc.setMaxDevices(expired.getMaxDevices());
         newAc.setFechaRegistro(LocalDate.now());
         newAc.setFechaVencimiento(calcularFechaVencimiento(normNew));
         accessCodeRepository.save(newAc);

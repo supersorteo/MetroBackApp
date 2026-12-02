@@ -298,6 +298,7 @@ public class AuthenticationController {
         String deviceId = request.get("deviceId");
         try {
             AccessCode updated = authenticationService.reactivateCode(expiredCode, newCode, email, deviceId);
+            adminSseService.broadcast("code-reactivated", Map.of("pais", updated.getPais() != null ? updated.getPais() : ""));
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("email", e.getMessage()));
@@ -413,6 +414,19 @@ public class AuthenticationController {
     public ResponseEntity<Map<String, Long>> getLastPresupuesto(@PathVariable String userCode) {
         Long id = authenticationService.getLastPresupuesto(userCode);
         return id != null ? ResponseEntity.ok(Map.of("id", id)) : ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/codes/{code}/status")
+    public ResponseEntity<?> getCodeStatus(@PathVariable String code) {
+        try {
+            AccessCode ac = authenticationService.getCode(code);
+            return ResponseEntity.ok(Map.of(
+                "code", ac.getCode(),
+                "fechaVencimiento", ac.getFechaVencimiento() != null ? ac.getFechaVencimiento().toString() : ""
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(404).body(Map.of("error", "Código no encontrado"));
+        }
     }
 
 }
