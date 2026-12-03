@@ -25,7 +25,15 @@ public class TareaService {
     @PostConstruct
     public void initTareas() {
         if (tareaRepository.count() > 0) {
-            log.info("[TareaService] Catálogo ya inicializado, omitiendo seed.");
+            long uruguayCount = tareaRepository.countByPais("Uruguay");
+            if (uruguayCount < 100) {
+                log.info("[TareaService] Actualizando catálogo Uruguay: {} → 599 tareas", uruguayCount);
+                tareaRepository.deleteByPais("Uruguay");
+                seedUruguayTasks();
+                log.info("[TareaService] Catálogo Uruguay actualizado correctamente.");
+            } else {
+                log.info("[TareaService] Catálogo ya inicializado, omitiendo seed.");
+            }
             return;
         }
 
@@ -650,7 +658,12 @@ public class TareaService {
         tareaRepository.save(new Tarea("Impermeabilización de techos", 95.0, "Construcción", "Techos", "Colombia", "Membrana líquida", 0.0, 1.0));
         tareaRepository.save(new Tarea("Tarea genérica", 45.0, "General", "Otros", "Colombia", "Tarea personalizable", 0.0, 1.0));
 
-        // Tareas para Uruguay
+        seedUruguayTasks();
+
+        log.info("[TareaService] Tareas de ejemplo cargadas correctamente");
+    }
+
+    private void seedUruguayTasks() {
         tareaRepository.save(new Tarea("TAREA GENERICA", 0.03, "Indefinido", "Indefinida", "Uruguay", "TAREA GENERICA", 0.0, 1.0));
         tareaRepository.save(new Tarea("ACARREO DE ARIDOS, ARENA PIEDRA PARTIDA ETC. X M3 Y MAS DE 10M DE TRANSPORTE (EJ. INTRODUCIR ARIDOS DESDE VEREDA AL INT DE OBRA)", 443.09, "Construcción", "Indefinida", "Uruguay", "ACARREO DE ARIDOS, ARENA PIEDRA PARTIDA ETC. X M3 Y MAS DE 10M DE TRANSPORTE (EJ. INTRODUCIR ARIDOS DESDE VEREDA AL INT DE OBRA)", 0.0, 1.0));
         tareaRepository.save(new Tarea("(STEEL FRAMING) TABIQUE EXT. PORTANTE EIFS C/ A. TERMOCÚSTICA 2,40 X 2,40", 6743.02, "Construcción", "Mampostería", "Uruguay", "(STEEL FRAMING) TABIQUE EXT. PORTANTE EIFS C/ A. TERMOCÚSTICA 2,40 X 2,40", 0.0, 1.0));
@@ -1250,8 +1263,6 @@ public class TareaService {
         tareaRepository.save(new Tarea("BUÑA Z, TERMINACION PLACA DE YESO", 144.64, "Construcción", "Acabados", "Uruguay", "BUÑA Z, TERMINACION PLACA DE YESO", 0.0, 1.0));
         tareaRepository.save(new Tarea("VEREDA DE HORMIGÓN HORMIGÓN H8 RESPINADO DE 8CM (ELABORADO A MANO)", 624.64, "construccion", "estructuras", "Uruguay", "VEREDA DE HORMIGÓN HORMIGÓN H8 RESPINADO DE 8CM (ELABORADO A MANO)", 0.0, 1.0));
         tareaRepository.save(new Tarea("INSTALACIÓN DE VENTILADOR DE TECHO, COMUN O RETRACTIL, CON ILUMINACIÓN. HASTA 5MT HASTA BOCA ELECTRICA.", 2956.13, "Electricidad", "Instalación", "Uruguay", "INSTALACIÓN DE VENTILADOR DE TECHO, COMUN O RETRACTIL, CON ILUMINACIÓN. HASTA 5MT HASTA BOCA ELECTRICA.", 0.0, 1.0));
-
-        log.info("[TareaService] Tareas de ejemplo cargadas correctamente");
     }
 
 
