@@ -2,12 +2,14 @@ package com.example.bdMetro.controller;
 
 import com.example.bdMetro.dto.AdminMembershipLimitsDto;
 import com.example.bdMetro.entity.AdminPanel;
+import com.example.bdMetro.payments.service.FxRateService;
 import com.example.bdMetro.services.AdminPanelService;
 import com.example.bdMetro.services.AdminSseService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +22,9 @@ public class AdminPanelController {
 
     @Autowired
     private AdminSseService adminSseService;
+
+    @Autowired
+    private FxRateService fxRateService;
 
     /** GET /admin-panel — todos los admins */
     @GetMapping
@@ -105,6 +110,23 @@ public class AdminPanelController {
             return ResponseEntity.ok(Map.of("ok", true));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
+        }
+    }
+
+    /**
+     * GET /admin-panel/fx-rate/{moneda}
+     * Consulta la cotización en tiempo real para la moneda indicada (ej. ARS, UYU, COP).
+     * fromApi=true si vino de la API live; false si es el fallback de properties.
+     */
+    @GetMapping("/fx-rate/{moneda}")
+    public ResponseEntity<Map<String, Object>> getFxRate(@PathVariable String moneda) {
+        try {
+            fxRateService.invalidateCache(moneda); // fuerza consulta fresca a la API
+            BigDecimal rate = fxRateService.getRate(moneda);
+            boolean fromApi = fxRateService.isLiveRate(moneda);
+            return ResponseEntity.ok(Map.of("rate", rate, "moneda", moneda, "fromApi", fromApi));
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of("moneda", moneda, "fromApi", false, "error", e.getMessage()));
         }
     }
 

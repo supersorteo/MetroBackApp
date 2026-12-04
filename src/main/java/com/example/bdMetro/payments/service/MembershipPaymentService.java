@@ -292,6 +292,11 @@ public class MembershipPaymentService {
             BigDecimal exchangeRate = fxRateService.getRate(catalog.getCurrency());
             return new PlanQuote(baseUsdAmount, exchangeRate, adminPrice);
         }
+        BigDecimal adminRate = getAdminRate(countryCode);
+        if (adminRate != null) {
+            BigDecimal localizedAmount = baseUsdAmount.multiply(adminRate).setScale(2, RoundingMode.HALF_UP);
+            return new PlanQuote(baseUsdAmount, adminRate, localizedAmount);
+        }
         BigDecimal exchangeRate = fxRateService.getRate(catalog.getCurrency());
         BigDecimal localizedAmount = baseUsdAmount.multiply(exchangeRate).setScale(2, RoundingMode.HALF_UP);
         return new PlanQuote(baseUsdAmount, exchangeRate, localizedAmount);
@@ -299,10 +304,18 @@ public class MembershipPaymentService {
 
     private Map<String, BigDecimal> buildLocalizedPlans(String countryCode, MembershipCatalogProperties.CountryCatalog country) {
         Map<String, BigDecimal> localizedPlans = new LinkedHashMap<>();
+        BigDecimal adminRate = getAdminRate(countryCode);
         for (Map.Entry<String, BigDecimal> entry : catalogProperties.getBasePlansUsd().entrySet()) {
             int months = parseMonthKey(entry.getKey());
             BigDecimal adminPrice = months > 0 ? getAdminPrice(countryCode, months) : null;
-            BigDecimal price = adminPrice != null ? adminPrice : fxRateService.convertFromUsd(entry.getValue(), country.getCurrency());
+            BigDecimal price;
+            if (adminPrice != null) {
+                price = adminPrice;
+            } else if (adminRate != null) {
+                price = entry.getValue().multiply(adminRate).setScale(2, RoundingMode.HALF_UP);
+            } else {
+                price = fxRateService.convertFromUsd(entry.getValue(), country.getCurrency());
+            }
             localizedPlans.put(entry.getKey(), price);
         }
         return localizedPlans;
@@ -316,6 +329,13 @@ public class MembershipPaymentService {
                     return admin.getPrecio3Meses();
                 })
                 .filter(p -> p != null && p.compareTo(BigDecimal.ZERO) > 0)
+                .orElse(null);
+    }
+
+    private BigDecimal getAdminRate(String countryCode) {
+        return adminPanelRepository.findByPaisIgnoreCase(countryCode)
+                .map(com.example.bdMetro.entity.AdminPanel::getTasaCambio)
+                .filter(r -> r != null && r.compareTo(BigDecimal.ZERO) > 0)
                 .orElse(null);
     }
 

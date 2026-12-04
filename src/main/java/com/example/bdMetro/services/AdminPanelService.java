@@ -4,6 +4,7 @@ import com.example.bdMetro.dto.AdminMembershipLimitsDto;
 import com.example.bdMetro.entity.AdminPanel;
 import com.example.bdMetro.payments.config.MembershipCatalogProperties;
 import com.example.bdMetro.payments.config.FxRateProperties;
+import com.example.bdMetro.payments.service.FxRateService;
 import com.example.bdMetro.repository.AdminPanelRepository;
 import com.example.bdMetro.util.CountryCatalog;
 import jakarta.annotation.PostConstruct;
@@ -27,6 +28,9 @@ public class AdminPanelService {
 
     @Autowired
     private FxRateProperties fxRateProperties;
+
+    @Autowired
+    private FxRateService fxRateService;
 
     /** Seed 3 default admins on first startup if the table is empty */
     @PostConstruct
@@ -117,6 +121,7 @@ public class AdminPanelService {
             if (payload.getPrecio3Meses()  != null) admin.setPrecio3Meses(payload.getPrecio3Meses().max(BigDecimal.ZERO));
             if (payload.getPrecio6Meses()  != null) admin.setPrecio6Meses(payload.getPrecio6Meses().max(BigDecimal.ZERO));
             if (payload.getPrecio12Meses() != null) admin.setPrecio12Meses(payload.getPrecio12Meses().max(BigDecimal.ZERO));
+            if (payload.getTasaCambio() != null) admin.setTasaCambio(payload.getTasaCambio().max(BigDecimal.ZERO));
             applyDefaultLimits(admin);
             return toLimitsDto(adminPanelRepository.save(admin));
         });
@@ -235,6 +240,14 @@ public class AdminPanelService {
         dto.setPrecio6Meses(admin.getPrecio6Meses());
         dto.setPrecio12Meses(admin.getPrecio12Meses());
         dto.setMoneda(admin.getMoneda());
+        dto.setTasaCambio(admin.getTasaCambio());
+        // Tasa efectiva actual para pre-cargar en el frontend
+        if (admin.getTasaCambio() != null && admin.getTasaCambio().compareTo(BigDecimal.ZERO) > 0) {
+            dto.setTasaActual(admin.getTasaCambio());
+        } else if (admin.getMoneda() != null) {
+            try { dto.setTasaActual(fxRateService.getRate(admin.getMoneda())); }
+            catch (Exception ignored) {}
+        }
         return dto;
     }
 }

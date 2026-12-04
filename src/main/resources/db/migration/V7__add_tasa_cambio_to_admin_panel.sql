@@ -1,0 +1,1 @@
+ALTER TABLE admin_panel ADD COLUMN IF NOT EXISTS tasa_cambio NUMERIC(15,6);

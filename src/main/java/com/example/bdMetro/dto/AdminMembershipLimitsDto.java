@@ -64,6 +64,7 @@ public class AdminMembershipLimitsDto {
     private BigDecimal precio6Meses;
     private BigDecimal precio12Meses;
     private String moneda;
+    private BigDecimal tasaCambio;
 
     public BigDecimal getPrecio3Meses() { return precio3Meses; }
     public void setPrecio3Meses(BigDecimal v) { this.precio3Meses = v; }
@@ -76,4 +77,12 @@ public class AdminMembershipLimitsDto {
 
     public String getMoneda() { return moneda; }
     public void setMoneda(String v) { this.moneda = v; }
+
+    public BigDecimal getTasaCambio() { return tasaCambio; }
+    public void setTasaCambio(BigDecimal v) { this.tasaCambio = v; }
+
+    // Tasa efectiva actual (live API o fallback) — solo lectura, no se persiste
+    private BigDecimal tasaActual;
+    public BigDecimal getTasaActual() { return tasaActual; }
+    public void setTasaActual(BigDecimal v) { this.tasaActual = v; }
 }

@@ -60,13 +60,25 @@ public class FxRateService {
             }
 
             BigDecimal rate = rateNode.decimalValue().setScale(6, RoundingMode.HALF_UP);
-            cache.put(normalizedCurrency, new CachedRate(rate, Instant.now()));
+            cache.put(normalizedCurrency, new CachedRate(rate, Instant.now(), true));
             return rate;
         } catch (Exception exception) {
             BigDecimal fallbackRate = resolveFallbackRate(normalizedCurrency);
-            cache.put(normalizedCurrency, new CachedRate(fallbackRate, Instant.now()));
+            cache.put(normalizedCurrency, new CachedRate(fallbackRate, Instant.now(), false));
             return fallbackRate;
         }
+    }
+
+    /** Devuelve true si la tasa en caché vino de la API live (no del fallback). */
+    public boolean isLiveRate(String currencyCode) {
+        String normalized = normalizeCurrency(currencyCode);
+        CachedRate cached = cache.get(normalized);
+        return cached != null && !cached.isExpired(properties.getCacheMinutes()) && cached.fromApi();
+    }
+
+    /** Invalida el caché para forzar una nueva consulta a la API en el próximo getRate(). */
+    public void invalidateCache(String currencyCode) {
+        cache.remove(normalizeCurrency(currencyCode));
     }
 
     public BigDecimal convertFromUsd(BigDecimal usdAmount, String targetCurrency) {
@@ -100,7 +112,7 @@ public class FxRateService {
         return fallbackRate.setScale(6, RoundingMode.HALF_UP);
     }
 
-    private record CachedRate(BigDecimal rate, Instant fetchedAt) {
+    private record CachedRate(BigDecimal rate, Instant fetchedAt, boolean fromApi) {
         private boolean isExpired(long cacheMinutes) {
             return fetchedAt.plus(Duration.ofMinutes(cacheMinutes)).isBefore(Instant.now());
         }

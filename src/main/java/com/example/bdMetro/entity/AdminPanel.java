@@ -76,6 +76,9 @@ public class AdminPanel {
     @Column(name = "mensaje_burbuja", length = 200)
     private String mensajeBurbuja;
 
+    @Column(name = "tasa_cambio", columnDefinition = "numeric(15,6)")
+    private BigDecimal tasaCambio;
+
     public String getId()           { return id; }
     public void   setId(String id)  { this.id = id; }
 
@@ -144,4 +147,7 @@ public class AdminPanel {
 
     public String getMensajeBurbuja() { return mensajeBurbuja; }
     public void setMensajeBurbuja(String v) { this.mensajeBurbuja = v; }
+
+    public BigDecimal getTasaCambio() { return tasaCambio; }
+    public void setTasaCambio(BigDecimal v) { this.tasaCambio = v; }
 }
