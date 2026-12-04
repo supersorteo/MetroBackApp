@@ -22,13 +22,40 @@ public class AjustePrecioMaterialAdminController {
         return ResponseEntity.ok(service.getFactor(pais));
     }
 
+    private static final java.util.Set<String> TIPOS_VALIDOS =
+            java.util.Set.of("subir", "bajar", "reestablecer");
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> aplicarAjuste(@RequestBody Map<String, Object> body) {
         String pais = (String) body.get("pais");
         String tipo = (String) body.get("tipo");
-        BigDecimal porcentaje = body.get("porcentaje") != null
-                ? new BigDecimal(body.get("porcentaje").toString())
-                : null;
+
+        if (pais == null || pais.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "pais es obligatorio"));
+        }
+        if (tipo == null || !TIPOS_VALIDOS.contains(tipo)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "tipo debe ser subir, bajar o reestablecer"));
+        }
+
+        BigDecimal porcentaje = null;
+        if (body.get("porcentaje") != null) {
+            try {
+                porcentaje = new BigDecimal(body.get("porcentaje").toString());
+            } catch (NumberFormatException e) {
+                return ResponseEntity.badRequest().body(Map.of("error", "porcentaje invalido"));
+            }
+        }
+
+        if (!"reestablecer".equals(tipo)) {
+            if (porcentaje == null || porcentaje.compareTo(BigDecimal.ZERO) <= 0) {
+                return ResponseEntity.badRequest().body(Map.of("error", "porcentaje debe ser mayor a 0"));
+            }
+            BigDecimal limite = "bajar".equals(tipo) ? new BigDecimal("100") : new BigDecimal("500");
+            if (porcentaje.compareTo(limite) > 0) {
+                return ResponseEntity.badRequest().body(Map.of("error", "porcentaje supera el limite permitido (" + limite + ")"));
+            }
+        }
+
         return ResponseEntity.ok(service.aplicarAjuste(pais, tipo, porcentaje));
     }
 

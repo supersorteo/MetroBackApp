@@ -121,7 +121,8 @@ public class AdminPanelService {
             if (payload.getPrecio3Meses()  != null) admin.setPrecio3Meses(payload.getPrecio3Meses().max(BigDecimal.ZERO));
             if (payload.getPrecio6Meses()  != null) admin.setPrecio6Meses(payload.getPrecio6Meses().max(BigDecimal.ZERO));
             if (payload.getPrecio12Meses() != null) admin.setPrecio12Meses(payload.getPrecio12Meses().max(BigDecimal.ZERO));
-            if (payload.getTasaCambio() != null) admin.setTasaCambio(payload.getTasaCambio().max(BigDecimal.ZERO));
+            if (payload.getTasaCambio() != null) admin.setTasaCambio(
+                    payload.getTasaCambio().max(BigDecimal.ZERO).min(BigDecimal.valueOf(100_000_000)));
             applyDefaultLimits(admin);
             return toLimitsDto(adminPanelRepository.save(admin));
         });

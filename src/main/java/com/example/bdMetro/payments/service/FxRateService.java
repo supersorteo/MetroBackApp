@@ -81,6 +81,38 @@ public class FxRateService {
         cache.remove(normalizeCurrency(currencyCode));
     }
 
+    /**
+     * Obtiene una cotización fresca directamente de la API sin tocar el caché compartido
+     * de pagos. Usar solo desde endpoints de administración para mostrar la tasa actual
+     * sin afectar las conversiones de pago en curso.
+     */
+    public Map<String, Object> fetchFreshRate(String currencyCode) {
+        String normalized = normalizeCurrency(currencyCode);
+        if (normalized.equals(properties.getBaseCurrency())) {
+            return Map.of("rate", BigDecimal.ONE, "fromApi", true);
+        }
+        try {
+            JsonNode response = fxRestClient.get()
+                    .uri("/{baseCurrency}", properties.getBaseCurrency())
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (response == null || response.path("result").isMissingNode()) {
+                throw new IllegalStateException("No se pudo obtener respuesta del proveedor FX");
+            }
+            if (!"success".equalsIgnoreCase(response.path("result").asText(""))) {
+                throw new IllegalStateException("El proveedor FX devolvio un estado invalido");
+            }
+            JsonNode rateNode = response.path("rates").path(normalized);
+            if (!rateNode.isNumber()) {
+                throw new IllegalArgumentException("No existe tasa de cambio para la moneda " + normalized);
+            }
+            BigDecimal rate = rateNode.decimalValue().setScale(6, RoundingMode.HALF_UP);
+            return Map.of("rate", rate, "fromApi", true);
+        } catch (Exception e) {
+            return Map.of("rate", resolveFallbackRate(normalized), "fromApi", false);
+        }
+    }
+
     public BigDecimal convertFromUsd(BigDecimal usdAmount, String targetCurrency) {
         if (usdAmount == null) {
             throw new IllegalArgumentException("El monto base en USD es obligatorio");

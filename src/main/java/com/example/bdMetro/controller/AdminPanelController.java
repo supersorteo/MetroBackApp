@@ -121,10 +121,11 @@ public class AdminPanelController {
     @GetMapping("/fx-rate/{moneda}")
     public ResponseEntity<Map<String, Object>> getFxRate(@PathVariable String moneda) {
         try {
-            fxRateService.invalidateCache(moneda); // fuerza consulta fresca a la API
-            BigDecimal rate = fxRateService.getRate(moneda);
-            boolean fromApi = fxRateService.isLiveRate(moneda);
-            return ResponseEntity.ok(Map.of("rate", rate, "moneda", moneda, "fromApi", fromApi));
+            Map<String, Object> fresh = fxRateService.fetchFreshRate(moneda);
+            return ResponseEntity.ok(Map.of(
+                    "rate",    fresh.get("rate"),
+                    "moneda",  moneda,
+                    "fromApi", fresh.get("fromApi")));
         } catch (Exception e) {
             return ResponseEntity.ok(Map.of("moneda", moneda, "fromApi", false, "error", e.getMessage()));
         }
