@@ -550,13 +550,22 @@ public class AuthenticationService {
         String normEmail = normalizeEmail(payerEmail);
         AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
 
-        // CASO 1 — email coincide + código regular → generar código nuevo y migrar datos
-        // Preserva días restantes: si el código aún no venció, la base es su fecha de vencimiento actual.
+        // CASO 1 — email coincide + código regular → renovar in-place
+        // No se genera un código nuevo: el valor del código no cambia, lo que impide
+        // que un tercero que pague con el email ajeno obtenga acceso a la cuenta.
         if (existing != null && !existing.isLegacy()) {
             LocalDate base = existing.getFechaVencimiento() != null
                     && existing.getFechaVencimiento().isAfter(LocalDate.now())
                     ? existing.getFechaVencimiento() : LocalDate.now();
-            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths, base);
+            existing.setTelefono(payerPhone);
+            existing.setPais(CountryCatalog.displayName(countryCode));
+            existing.setProvincia(province);
+            existing.setFechaRegistro(LocalDate.now());
+            existing.setFechaVencimiento(base.plusMonths(planMonths));
+            accessCodeRepository.save(existing);
+            adminSseService.broadcast("code-paid",
+                    Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
+            return existing.getCode();
         }
 
         // CASO 2 — email coincide + código legacy → migrar a código nuevo
