@@ -25,6 +25,9 @@ public class LegacyCode {
     @Column(nullable = false, columnDefinition = "boolean not null default false")
     private boolean claimed = false;
 
+    @Column(nullable = false, columnDefinition = "boolean not null default false")
+    private boolean migrated = false;
+
     private String claimedByEmail;
     private LocalDateTime claimedAt;
 
@@ -47,6 +50,9 @@ public class LegacyCode {
 
     public boolean isClaimed() { return claimed; }
     public void setClaimed(boolean claimed) { this.claimed = claimed; }
+
+    public boolean isMigrated() { return migrated; }
+    public void setMigrated(boolean migrated) { this.migrated = migrated; }
 
     public String getClaimedByEmail() { return claimedByEmail; }
     public void setClaimedByEmail(String claimedByEmail) { this.claimedByEmail = claimedByEmail; }

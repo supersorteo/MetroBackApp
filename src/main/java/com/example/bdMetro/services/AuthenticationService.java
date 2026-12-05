@@ -25,6 +25,7 @@ import com.example.bdMetro.repository.AjustePrecioPersonalizadaRepository;
 import com.example.bdMetro.repository.CalculoMaterialRepository;
 import com.example.bdMetro.repository.ClienteRepository;
 import com.example.bdMetro.repository.EmpresaRepository;
+import com.example.bdMetro.repository.LegacyCodeRepository;
 import com.example.bdMetro.repository.PresupuestoRepository;
 import com.example.bdMetro.repository.TareaPersonalizadaRepository;
 import com.example.bdMetro.repository.UserSessionRepository;
@@ -44,6 +45,7 @@ public class AuthenticationService {
     @Autowired private AjustePrecioListaRepository ajustePrecioListaRepository;
     @Autowired private AjustePrecioPersonalizadaRepository ajustePrecioPersonalizadaRepository;
     @Autowired private UserSessionRepository userSessionRepository;
+    @Autowired private LegacyCodeRepository legacyCodeRepository;
     @Autowired private CloudinaryService cloudinaryService;
     @Autowired private AdminSseService adminSseService;
 
@@ -258,6 +260,8 @@ public class AuthenticationService {
         tareaPersonalizadaRepository.updateUserCode(normExpired, normNew);
         userTareaRepository.updateUserCode(normExpired, normNew);
         calculoMaterialRepository.updateUserCode(normExpired, normNew);
+        ajustePrecioListaRepository.updateUserCode(normExpired, normNew);
+        ajustePrecioPersonalizadaRepository.updateUserCode(normExpired, normNew);
 
         // Liberar el email del código vencido ANTES de asignarlo al nuevo para evitar
         // violación del constraint UNIQUE en email (Hibernate puede ordenar el INSERT
@@ -546,25 +550,21 @@ public class AuthenticationService {
         String normEmail = normalizeEmail(payerEmail);
         AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
 
-        // CASO 1 — email coincide + código regular → renovar in-place
+        // CASO 1 — email coincide + código regular → generar código nuevo y migrar datos
+        // Preserva días restantes: si el código aún no venció, la base es su fecha de vencimiento actual.
         if (existing != null && !existing.isLegacy()) {
             LocalDate base = existing.getFechaVencimiento() != null
                     && existing.getFechaVencimiento().isAfter(LocalDate.now())
                     ? existing.getFechaVencimiento() : LocalDate.now();
-            existing.setTelefono(payerPhone);
-            existing.setPais(CountryCatalog.displayName(countryCode));
-            existing.setProvincia(province);
-            existing.setFechaRegistro(LocalDate.now());
-            existing.setFechaVencimiento(base.plusMonths(planMonths));
-            accessCodeRepository.save(existing);
-            adminSseService.broadcast("code-paid",
-                    Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
-            return existing.getCode();
+            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths, base);
         }
 
         // CASO 2 — email coincide + código legacy → migrar a código nuevo
         if (existing != null && existing.isLegacy()) {
-            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths);
+            LocalDate base2 = existing.getFechaVencimiento() != null
+                    && existing.getFechaVencimiento().isAfter(LocalDate.now())
+                    ? existing.getFechaVencimiento() : LocalDate.now();
+            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths, base2);
         }
 
         // CASO 3 — email no coincide pero sourceCode proporcionado (legacy o regular con email distinto)
@@ -575,7 +575,7 @@ public class AuthenticationService {
             if (source != null && source.getEmail() != null
                     && source.getFechaVencimiento() != null
                     && !source.getFechaVencimiento().isAfter(LocalDate.now().plusDays(7))) {
-                return migrateToNewCode(source, normEmail, payerPhone, countryCode, province, planMonths);
+                return migrateToNewCode(source, normEmail, payerPhone, countryCode, province, planMonths, LocalDate.now());
             }
         }
 
@@ -597,7 +597,7 @@ public class AuthenticationService {
 
     private String migrateToNewCode(
             AccessCode source, String newEmail, String phone,
-            String countryCode, String province, int planMonths) {
+            String countryCode, String province, int planMonths, LocalDate baseDate) {
 
         String newCodeStr = generateUniquePaymentCode(planMonths);
         String normSource = norm(source.getCode());
@@ -624,11 +624,13 @@ public class AuthenticationService {
         newAc.setSelectedClienteId(source.getSelectedClienteId());
         newAc.setMaxDevices(source.getMaxDevices());
         newAc.setFechaRegistro(LocalDate.now());
-        newAc.setFechaVencimiento(LocalDate.now().plusMonths(planMonths));
+        newAc.setFechaVencimiento(baseDate.plusMonths(planMonths));
         accessCodeRepository.save(newAc);
 
         userSessionRepository.deleteByAccessCodeCode(normSource);
         accessCodeRepository.delete(source);
+        legacyCodeRepository.findByCode(normSource)
+                .ifPresent(lc -> { lc.setClaimed(true); lc.setMigrated(true); legacyCodeRepository.save(lc); });
 
         adminSseService.broadcast("code-paid",
                 Map.of("pais", newAc.getPais() != null ? newAc.getPais() : ""));

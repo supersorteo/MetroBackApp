@@ -11,6 +11,7 @@ public class LegacyCodeDTO {
     private LocalDate fechaVencimiento;
     private LocalDateTime fechaCreacion;
     private boolean claimed;
+    private boolean migrated;
     private String claimedByEmail;
     private LocalDateTime claimedAt;
     private boolean expired;
@@ -32,6 +33,9 @@ public class LegacyCodeDTO {
 
     public boolean isClaimed() { return claimed; }
     public void setClaimed(boolean claimed) { this.claimed = claimed; }
+
+    public boolean isMigrated() { return migrated; }
+    public void setMigrated(boolean migrated) { this.migrated = migrated; }
 
     public String getClaimedByEmail() { return claimedByEmail; }
     public void setClaimedByEmail(String claimedByEmail) { this.claimedByEmail = claimedByEmail; }

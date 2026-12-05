@@ -152,6 +152,7 @@ public class LegacyCodeController {
         dto.setFechaVencimiento(lc.getFechaVencimiento());
         dto.setFechaCreacion(lc.getFechaCreacion());
         dto.setClaimed(lc.isClaimed());
+        dto.setMigrated(lc.isMigrated());
         dto.setClaimedByEmail(lc.getClaimedByEmail());
         dto.setClaimedAt(lc.getClaimedAt());
         dto.setExpired(lc.getFechaVencimiento() != null && lc.getFechaVencimiento().isBefore(LocalDate.now()));
