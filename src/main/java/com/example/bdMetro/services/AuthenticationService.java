@@ -551,21 +551,19 @@ public class AuthenticationService {
         AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
 
         // CASO 1 — email coincide + código regular → renovar in-place
-        // No se genera un código nuevo: el valor del código no cambia, lo que impide
-        // que un tercero que pague con el email ajeno obtenga acceso a la cuenta.
+        // No se devuelve el código en la respuesta para evitar que un tercero que pague
+        // con el email ajeno obtenga el código de la víctima vía GET /api/payment/order.
+        // El usuario legítimo ya conoce su código (está en su localStorage); el frontend
+        // detecta accessCode=null y recarga la sesión con el código preexistente.
         if (existing != null && !existing.isLegacy()) {
             LocalDate base = existing.getFechaVencimiento() != null
                     && existing.getFechaVencimiento().isAfter(LocalDate.now())
                     ? existing.getFechaVencimiento() : LocalDate.now();
-            existing.setTelefono(payerPhone);
-            existing.setPais(CountryCatalog.displayName(countryCode));
-            existing.setProvincia(province);
-            existing.setFechaRegistro(LocalDate.now());
             existing.setFechaVencimiento(base.plusMonths(planMonths));
             accessCodeRepository.save(existing);
             adminSseService.broadcast("code-paid",
                     Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
-            return existing.getCode();
+            return null;
         }
 
         // CASO 2 — email coincide + código legacy → migrar a código nuevo
