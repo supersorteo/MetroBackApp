@@ -12,4 +12,5 @@ public interface LegacyCodeRepository extends JpaRepository<LegacyCode, Long> {
     Optional<LegacyCode> findByCode(String code);
     boolean existsByCode(String code);
     List<LegacyCode> findAllByClaimedFalse();
+    List<LegacyCode> findAllByMigratedFalseOrderByIdDesc();
 }
