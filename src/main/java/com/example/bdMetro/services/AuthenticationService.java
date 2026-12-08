@@ -78,7 +78,7 @@ public class AuthenticationService {
         return accessCodeRepository.findByPaisIgnoreCaseAndLegacyFalse(CountryCatalog.displayName(pais));
     }
 
-    @Cacheable(value = "accessCodes", key = "#code.toUpperCase()")
+    @Cacheable(value = "accessCodes", key = "#code.toUpperCase()", unless = "#result == null")
     public AccessCode getCode(String code) {
         return accessCodeRepository.findByCodeIgnoreCase(norm(code));
     }

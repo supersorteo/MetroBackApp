@@ -8,6 +8,7 @@ import com.example.bdMetro.repository.LegacyCodeRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -94,6 +95,7 @@ public class LegacyCodeService {
     }
 
     @Transactional
+    @CacheEvict(value = "accessCodes", key = "#code.trim().toUpperCase()")
     public Optional<AccessCode> claimAndActivate(String code, String email, String telefono, String provincia) {
         String normalizedCode = code.trim().toUpperCase();
         return legacyCodeRepository.findByCode(normalizedCode).map(lc -> {
