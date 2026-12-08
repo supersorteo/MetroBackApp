@@ -261,6 +261,7 @@ public class MembershipPaymentService {
     }
 
     private void issueOrRenewAccess(MembershipPaymentOrder order) {
+        if (order.getAccessCode() != null) return;
         String code = authenticationService.provisionAccessCode(
                 order.getPayerEmail(),
                 order.getPayerPhone(),
@@ -270,7 +271,8 @@ public class MembershipPaymentService {
                 order.getSourceCode()
         );
         order.setAccessCode(code);
-        log.info("[CODIGO] Provisionado | email={} | codigo={}", order.getPayerEmail(), code);
+        String masked = (code != null && code.length() > 2) ? code.substring(0, 2) + "***" : "***";
+        log.info("[CODIGO] Provisionado | orderId={} | codigo={}", order.getId(), masked);
     }
 
     private MembershipCatalogProperties.CountryCatalog getCountryCatalog(String countryCode) {
