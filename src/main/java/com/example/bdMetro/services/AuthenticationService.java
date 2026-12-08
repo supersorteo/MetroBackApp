@@ -550,20 +550,16 @@ public class AuthenticationService {
         String normEmail = normalizeEmail(payerEmail);
         AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
 
-        // CASO 1 — email coincide + código regular → renovar in-place
-        // No se devuelve el código en la respuesta para evitar que un tercero que pague
-        // con el email ajeno obtenga el código de la víctima vía GET /api/payment/order.
-        // El usuario legítimo ya conoce su código (está en su localStorage); el frontend
-        // detecta accessCode=null y recarga la sesión con el código preexistente.
+        // CASO 1 — email coincide + código regular → migrar a código nuevo
+        // Se genera código nuevo para garantizar cache-miss en getCode() y alinear
+        // con el flujo WhatsApp. La renovación in-place causaba que el caché apuntase
+        // a la entidad A (buscada por código) mientras la mutación afectaba a la entidad B
+        // (buscada por email), dejando la fechaVencimiento anterior en caché → app bloqueada.
         if (existing != null && !existing.isLegacy()) {
             LocalDate base = existing.getFechaVencimiento() != null
                     && existing.getFechaVencimiento().isAfter(LocalDate.now())
                     ? existing.getFechaVencimiento() : LocalDate.now();
-            existing.setFechaVencimiento(base.plusMonths(planMonths));
-            accessCodeRepository.save(existing);
-            adminSseService.broadcast("code-paid",
-                    Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
-            return null;
+            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths, base);
         }
 
         // CASO 2 — email coincide + código legacy → migrar a código nuevo
@@ -635,6 +631,7 @@ public class AuthenticationService {
         accessCodeRepository.save(newAc);
 
         userSessionRepository.deleteByAccessCodeCode(normSource);
+        evictAccessCode(normSource);
         accessCodeRepository.delete(source);
         legacyCodeRepository.findByCode(normSource)
                 .ifPresent(lc -> { lc.setClaimed(true); lc.setMigrated(true); legacyCodeRepository.save(lc); });
