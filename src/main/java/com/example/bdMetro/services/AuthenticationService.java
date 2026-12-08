@@ -550,16 +550,23 @@ public class AuthenticationService {
         String normEmail = normalizeEmail(payerEmail);
         AccessCode existing = normEmail != null ? accessCodeRepository.findByEmail(normEmail) : null;
 
-        // CASO 1 — email coincide + código regular → migrar a código nuevo
-        // Se genera código nuevo para garantizar cache-miss en getCode() y alinear
-        // con el flujo WhatsApp. La renovación in-place causaba que el caché apuntase
-        // a la entidad A (buscada por código) mientras la mutación afectaba a la entidad B
-        // (buscada por email), dejando la fechaVencimiento anterior en caché → app bloqueada.
+        // CASO 1 — email coincide + código regular → renovar in-place
+        // No se genera código nuevo: si se devolviera un código nuevo vía GET /api/payment/order
+        // un tercero que pague con el email ajeno podría obtener el código y tomar control de la
+        // cuenta (account takeover). El usuario legítimo ya tiene su código en localStorage.
+        // El caché se evicta explícitamente porque provisionAccessCode busca por email (entidad B)
+        // mientras getCode() tiene cacheada la entidad A buscada por código → sin evict, A queda
+        // con fechaVencimiento vieja → app bloqueada tras el pago.
         if (existing != null && !existing.isLegacy()) {
             LocalDate base = existing.getFechaVencimiento() != null
                     && existing.getFechaVencimiento().isAfter(LocalDate.now())
                     ? existing.getFechaVencimiento() : LocalDate.now();
-            return migrateToNewCode(existing, normEmail, payerPhone, countryCode, province, planMonths, base);
+            evictAccessCode(existing.getCode());
+            existing.setFechaVencimiento(base.plusMonths(planMonths));
+            accessCodeRepository.save(existing);
+            adminSseService.broadcast("code-paid",
+                    Map.of("pais", existing.getPais() != null ? existing.getPais() : ""));
+            return null;
         }
 
         // CASO 2 — email coincide + código legacy → migrar a código nuevo
