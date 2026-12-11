@@ -148,6 +148,41 @@ public class AdminPanelController {
         return ResponseEntity.ok(verificacionService.getAllAdmin());
     }
 
+    /** POST /admin-panel/verificaciones/{id}/activar — admin activa verificación pendiente */
+    @PostMapping("/verificaciones/{id}/activar")
+    public ResponseEntity<?> activarVerificacion(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(verificacionService.activarVerificacion(id));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /** PUT /admin-panel/verificaciones/{id}/cancelar — admin cancela con motivo */
+    @PutMapping("/verificaciones/{id}/cancelar")
+    public ResponseEntity<?> cancelarVerificacion(@PathVariable Long id,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            String reason = body != null ? body.getOrDefault("reason", "").toString() : "";
+            return ResponseEntity.ok(verificacionService.cancelarVerificacion(id, reason));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /** DELETE /admin-panel/verificaciones/{id} — admin elimina registro */
+    @DeleteMapping("/verificaciones/{id}")
+    public ResponseEntity<?> eliminarVerificacion(@PathVariable Long id) {
+        try {
+            verificacionService.eliminarVerificacion(id);
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** DELETE /admin-panel/{id} — solo backend, no expuesto en frontend */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {

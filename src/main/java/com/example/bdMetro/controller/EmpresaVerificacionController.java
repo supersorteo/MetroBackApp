@@ -4,6 +4,7 @@ import com.example.bdMetro.entity.Empresa;
 import com.example.bdMetro.entity.EmpresaVerificacion;
 import com.example.bdMetro.services.EmpresaService;
 import com.example.bdMetro.services.EmpresaVerificacionService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -34,45 +35,18 @@ public class EmpresaVerificacionController {
     @PostMapping("/empresa-verificacion/{empresaId}/iniciar")
     public ResponseEntity<?> iniciarVerificacion(
             @PathVariable Long empresaId,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        String userCode = request.getHeader("X-User-Code");
+        if (userCode == null || userCode.isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "Autenticación requerida"));
+        }
         try {
             int planMonths = Integer.parseInt(body.getOrDefault("planMonths", 3).toString());
-            String pais = body.getOrDefault("pais", "AR").toString();
-            EmpresaVerificacion ev = verificacionService.iniciarVerificacion(empresaId, planMonths, pais);
+            EmpresaVerificacion ev = verificacionService.iniciarVerificacion(empresaId, planMonths, userCode);
             return ResponseEntity.ok(ev);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    /** Admin activa una verificación pendiente */
-    @PostMapping("/empresa-verificacion/{id}/activar")
-    public ResponseEntity<?> activarVerificacion(@PathVariable Long id) {
-        try {
-            EmpresaVerificacion ev = verificacionService.activarVerificacion(id);
-            return ResponseEntity.ok(ev);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    /** Cancela una verificación — status pasa a CANCELLED */
-    @PutMapping("/empresa-verificacion/{id}/cancelar")
-    public ResponseEntity<?> cancelarVerificacion(@PathVariable Long id) {
-        try {
-            EmpresaVerificacion ev = verificacionService.cancelarVerificacion(id);
-            return ResponseEntity.ok(ev);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    /** Elimina el registro de verificación (no elimina la empresa) */
-    @DeleteMapping("/empresa-verificacion/{id}")
-    public ResponseEntity<?> eliminarVerificacion(@PathVariable Long id) {
-        try {
-            verificacionService.eliminarVerificacion(id);
-            return ResponseEntity.noContent().build();
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

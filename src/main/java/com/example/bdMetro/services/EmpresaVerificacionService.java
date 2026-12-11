@@ -1,8 +1,11 @@
 package com.example.bdMetro.services;
 
 import com.example.bdMetro.dto.EmpresaVerificacionAdminDto;
+import com.example.bdMetro.entity.AccessCode;
 import com.example.bdMetro.entity.Empresa;
 import com.example.bdMetro.entity.EmpresaVerificacion;
+import com.example.bdMetro.payments.service.FxRateService;
+import com.example.bdMetro.repository.AccessCodeRepository;
 import com.example.bdMetro.repository.EmpresaVerificacionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -11,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +33,15 @@ public class EmpresaVerificacionService {
 
     @Autowired
     private AdminPanelService adminPanelService;
+
+    @Autowired
+    private AdminSseService adminSseService;
+
+    @Autowired
+    private AccessCodeRepository accessCodeRepository;
+
+    @Autowired
+    private FxRateService fxRateService;
 
     public Optional<EmpresaVerificacion> getLatest(Long empresaId) {
         return repo.findTopByEmpresaIdOrderByCreatedAtDesc(empresaId);
@@ -51,6 +65,7 @@ public class EmpresaVerificacionService {
             dto.setPlanMonths(ev.getPlanMonths());
             dto.setAmountUsd(ev.getAmountUsd());
             dto.setCreatedAt(ev.getCreatedAt() != null ? ev.getCreatedAt().toString() : null);
+            dto.setExpiresAt(ev.getExpiresAt() != null ? ev.getExpiresAt().toString() : null);
             dto.setStatus(ev.getStatus());
             empresaService.getEmpresaById(ev.getEmpresaId()).ifPresent(e -> {
                 dto.setEmpresaNombre(e.getName());
@@ -61,14 +76,20 @@ public class EmpresaVerificacionService {
     }
 
     @Transactional
-    public EmpresaVerificacion iniciarVerificacion(Long empresaId, int planMonths, String pais) {
+    public EmpresaVerificacion iniciarVerificacion(Long empresaId, int planMonths, String userCode) {
         Empresa empresa = empresaService.getEmpresaById(empresaId)
                 .orElseThrow(() -> new IllegalArgumentException("Empresa no encontrada"));
 
-        // Verificar que el nombre de empresa tenga los datos mínimos
+        if (!empresa.getUserCode().equals(userCode)) {
+            throw new SecurityException("No autorizado: la empresa no pertenece a este usuario");
+        }
+
         if (empresa.getCuilCuit() == null || empresa.getCuilCuit().isBlank()) {
             throw new IllegalArgumentException("La empresa requiere CUIT/RUT para verificarse.");
         }
+
+        AccessCode ac = accessCodeRepository.findByCode(userCode);
+        String pais = (ac != null && ac.getPais() != null) ? ac.getPais() : "AR";
 
         BigDecimal precio = resolverPrecio(planMonths, pais);
 
@@ -79,13 +100,20 @@ public class EmpresaVerificacionService {
         ev.setPaymentMethod("WHATSAPP");
         ev.setStatus("PENDING_WHATSAPP");
         ev.setCreatedAt(Instant.now());
-        return repo.save(ev);
+        EmpresaVerificacion saved = repo.save(ev);
+
+        adminSseService.broadcast("verificacion-solicitada", Map.of("pais", pais));
+
+        return saved;
     }
 
     @Transactional
     public EmpresaVerificacion activarVerificacion(Long id) {
         EmpresaVerificacion ev = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Verificación no encontrada"));
+        if (!"PENDING_WHATSAPP".equals(ev.getStatus())) {
+            throw new IllegalStateException("Solo se puede activar una verificación pendiente (PENDING_WHATSAPP)");
+        }
         ev.setStatus("ACTIVE");
         ev.setStartsAt(Instant.now());
         ev.setExpiresAt(Instant.now().plus(ev.getPlanMonths() * 30L, ChronoUnit.DAYS));
@@ -95,12 +123,11 @@ public class EmpresaVerificacionService {
     /** Retorna la verificación más reciente por empresa, indexada por empresaId */
     public Map<Long, EmpresaVerificacion> getLatestPerEmpresa(List<Long> empresaIds) {
         List<EmpresaVerificacion> all = repo.findByEmpresaIdIn(empresaIds);
-        Map<Long, EmpresaVerificacion> result = new java.util.LinkedHashMap<>();
-        // Para cada empresaId, guardar solo la más reciente (ya ordenadas desc por createdAt en memoria)
+        Map<Long, EmpresaVerificacion> result = new LinkedHashMap<>();
         all.stream()
-           .sorted(java.util.Comparator.comparing(
+           .sorted(Comparator.comparing(
                ev -> ev.getCreatedAt() != null ? ev.getCreatedAt() : Instant.EPOCH,
-               java.util.Comparator.reverseOrder()))
+               Comparator.reverseOrder()))
            .forEach(ev -> result.putIfAbsent(ev.getEmpresaId(), ev));
         return result;
     }
@@ -121,19 +148,28 @@ public class EmpresaVerificacionService {
             }
             dto.setExpiresAt(expiresAt != null ? expiresAt.toString() : null);
             dto.setStatus(ev.getStatus());
+            dto.setCancelReason(ev.getCancelReason());
             empresaService.getEmpresaById(ev.getEmpresaId()).ifPresent(e -> {
                 dto.setEmpresaNombre(e.getName());
                 dto.setCuilCuit(e.getCuilCuit());
+                AccessCode ac = accessCodeRepository.findByCode(e.getUserCode());
+                String pais = (ac != null && ac.getPais() != null) ? ac.getPais() : null;
+                String moneda = resolverMoneda(pais);
+                dto.setMoneda(moneda);
+                if (ev.getAmountUsd() != null) {
+                    dto.setPrecioLocal(fxRateService.convertFromUsd(ev.getAmountUsd(), moneda));
+                }
             });
             return dto;
         }).collect(Collectors.toList());
     }
 
     @Transactional
-    public EmpresaVerificacion cancelarVerificacion(Long id) {
+    public EmpresaVerificacion cancelarVerificacion(Long id, String reason) {
         EmpresaVerificacion ev = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Verificación no encontrada"));
         ev.setStatus("CANCELLED");
+        ev.setCancelReason(reason != null ? reason.strip() : null);
         return repo.save(ev);
     }
 
@@ -143,6 +179,16 @@ public class EmpresaVerificacionService {
             throw new IllegalArgumentException("Verificación no encontrada");
         }
         repo.deleteById(id);
+    }
+
+    private String resolverMoneda(String pais) {
+        if (pais == null) return "USD";
+        return switch (pais.toUpperCase()) {
+            case "AR" -> "ARS";
+            case "UY" -> "UYU";
+            case "CO" -> "COP";
+            default   -> "USD";
+        };
     }
 
     private BigDecimal resolverPrecio(int planMonths, String pais) {

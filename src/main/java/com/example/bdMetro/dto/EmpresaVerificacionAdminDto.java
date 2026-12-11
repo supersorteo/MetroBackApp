@@ -9,9 +9,12 @@ public class EmpresaVerificacionAdminDto {
     private String cuilCuit;
     private Integer planMonths;
     private BigDecimal amountUsd;
+    private BigDecimal precioLocal;
+    private String moneda;
     private String createdAt;
     private String expiresAt;
     private String status;
+    private String cancelReason;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -39,4 +42,13 @@ public class EmpresaVerificacionAdminDto {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public BigDecimal getPrecioLocal() { return precioLocal; }
+    public void setPrecioLocal(BigDecimal precioLocal) { this.precioLocal = precioLocal; }
+
+    public String getMoneda() { return moneda; }
+    public void setMoneda(String moneda) { this.moneda = moneda; }
+
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
 }
