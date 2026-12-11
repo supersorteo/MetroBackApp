@@ -2,10 +2,12 @@ package com.example.bdMetro.controller;
 
 import com.example.bdMetro.entity.Cliente;
 import com.example.bdMetro.entity.Empresa;
+import com.example.bdMetro.entity.EmpresaVerificacion;
 import com.example.bdMetro.entity.Presupuesto;
 import com.example.bdMetro.services.ClienteService;
 import com.example.bdMetro.services.CloudinaryService;
 import com.example.bdMetro.services.EmpresaService;
+import com.example.bdMetro.services.EmpresaVerificacionService;
 import com.example.bdMetro.services.PresupuestoService;
 
 import org.slf4j.Logger;
@@ -46,6 +48,8 @@ public class EmpresaClienteController {
     private PresupuestoService presupuestoService;
     @Autowired
     private CloudinaryService cloudinaryService;
+    @Autowired
+    private EmpresaVerificacionService verificacionService;
 
     @Value("${app.base-url:${APP_BASE_URL:http://localhost:8080}}")
     private String baseUrl;
@@ -277,7 +281,46 @@ public class EmpresaClienteController {
     @GetMapping("/empresas/{userCode}")
     public ResponseEntity<?> getEmpresasByUserCode(@PathVariable String userCode) {
         List<Empresa> empresas = empresaService.getEmpresasByUserCode(userCode);
-        return ResponseEntity.ok(empresas);
+        List<Long> ids = empresas.stream().map(Empresa::getId).collect(java.util.stream.Collectors.toList());
+        Map<Long, EmpresaVerificacion> verifMap = verificacionService.getLatestPerEmpresa(ids);
+        List<Map<String, Object>> response = empresas.stream().map(e -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", e.getId());
+            m.put("name", e.getName());
+            m.put("phone", e.getPhone());
+            m.put("email", e.getEmail());
+            m.put("description", e.getDescription());
+            m.put("logoUrl", e.getLogoUrl());
+            m.put("userCode", e.getUserCode());
+            m.put("website", e.getWebsite());
+            m.put("tiktok", e.getTiktok());
+            m.put("instagram", e.getInstagram());
+            m.put("facebook", e.getFacebook());
+            m.put("cuilCuit", e.getCuilCuit());
+            m.put("primaryColor", e.getPrimaryColor());
+            m.put("secondaryColor", e.getSecondaryColor());
+            m.put("secondaryColor2", e.getSecondaryColor2());
+            m.put("textColor", e.getTextColor());
+            m.put("tableColor", e.getTableColor());
+            m.put("tableTextColor", e.getTableTextColor());
+            m.put("tableBodyColor", e.getTableBodyColor());
+            m.put("gradientAngle", e.getGradientAngle());
+            m.put("infoBoxColorHex", e.getInfoBoxColorHex());
+            m.put("infoBoxOpacity", e.getInfoBoxOpacity());
+            m.put("slug", e.getSlug());
+            EmpresaVerificacion ev = verifMap.get(e.getId());
+            if (ev != null) {
+                Map<String, Object> v = new java.util.LinkedHashMap<>();
+                v.put("status", ev.getStatus());
+                v.put("startsAt", ev.getStartsAt() != null ? ev.getStartsAt().toString() : null);
+                v.put("expiresAt", ev.getExpiresAt() != null ? ev.getExpiresAt().toString() : null);
+                m.put("verificacion", v);
+            } else {
+                m.put("verificacion", null);
+            }
+            return m;
+        }).collect(java.util.stream.Collectors.toList());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/empresas/id/{id}")

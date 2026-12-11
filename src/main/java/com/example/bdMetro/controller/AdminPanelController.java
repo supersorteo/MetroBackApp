@@ -1,10 +1,12 @@
 package com.example.bdMetro.controller;
 
 import com.example.bdMetro.dto.AdminMembershipLimitsDto;
+import com.example.bdMetro.dto.EmpresaVerificacionAdminDto;
 import com.example.bdMetro.entity.AdminPanel;
 import com.example.bdMetro.payments.service.FxRateService;
 import com.example.bdMetro.services.AdminPanelService;
 import com.example.bdMetro.services.AdminSseService;
+import com.example.bdMetro.services.EmpresaVerificacionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +27,9 @@ public class AdminPanelController {
 
     @Autowired
     private FxRateService fxRateService;
+
+    @Autowired
+    private EmpresaVerificacionService verificacionService;
 
     /** GET /admin-panel — todos los admins */
     @GetMapping
@@ -129,6 +134,18 @@ public class AdminPanelController {
         } catch (Exception e) {
             return ResponseEntity.ok(Map.of("moneda", moneda, "fromApi", false, "error", e.getMessage()));
         }
+    }
+
+    /** GET /admin-panel/verificaciones-pendientes — solo PENDING_WHATSAPP (retrocompatibilidad) */
+    @GetMapping("/verificaciones-pendientes")
+    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificacionesPendientes() {
+        return ResponseEntity.ok(verificacionService.getPendingWhatsAppAdmin());
+    }
+
+    /** GET /admin-panel/verificaciones — todos los estados */
+    @GetMapping("/verificaciones")
+    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificaciones() {
+        return ResponseEntity.ok(verificacionService.getAllAdmin());
     }
 
     /** DELETE /admin-panel/{id} — solo backend, no expuesto en frontend */
