@@ -106,9 +106,8 @@ public class EmpresaService {
         //         throw new IllegalArgumentException("La imagen especificada no existe en el servidor");
         //     }
         // }
-        if (empresa.getSlug() == null || empresa.getSlug().isBlank()) {
-            empresa.setSlug(generateSlug(empresa.getName().trim()));
-        }
+        // Slug siempre server-side — ignorar cualquier valor enviado por el cliente
+        empresa.setSlug(generateSlug(empresa.getName().trim()));
         return empresaRepository.save(empresa);
     }
 
