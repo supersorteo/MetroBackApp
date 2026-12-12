@@ -152,6 +152,7 @@ public class EmpresaVerificacionService {
             empresaService.getEmpresaById(ev.getEmpresaId()).ifPresent(e -> {
                 dto.setEmpresaNombre(e.getName());
                 dto.setCuilCuit(e.getCuilCuit());
+                dto.setEmpresaPhone(e.getPhone());
                 AccessCode ac = accessCodeRepository.findByCode(e.getUserCode());
                 String pais = (ac != null && ac.getPais() != null) ? ac.getPais() : null;
                 String moneda = resolverMoneda(pais);

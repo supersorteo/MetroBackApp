@@ -51,4 +51,8 @@ public class EmpresaVerificacionAdminDto {
 
     public String getCancelReason() { return cancelReason; }
     public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
+    private String empresaPhone;
+    public String getEmpresaPhone() { return empresaPhone; }
+    public void setEmpresaPhone(String empresaPhone) { this.empresaPhone = empresaPhone; }
 }

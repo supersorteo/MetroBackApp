@@ -2,15 +2,13 @@ package com.example.bdMetro.services;
 
 import com.example.bdMetro.entity.Empresa;
 import com.example.bdMetro.repository.EmpresaRepository;
+import com.example.bdMetro.repository.EmpresaVerificacionRepository;
 import com.example.bdMetro.repository.PresupuestoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,14 +22,23 @@ public class EmpresaService {
     private PresupuestoRepository presupuestoRepository;
 
     @Autowired
+    private EmpresaVerificacionRepository empresaVerificacionRepository;
+
+    @Autowired
     private MembershipLimitService membershipLimitService;
 
-    private static final String UPLOAD_DIR_LOCAL = "src/main/resources/static/uploads/";
-    private static final String UPLOAD_DIR_PROD = "/app/uploads/";
-
-    private String getUploadDir() {
-        String env = System.getenv("RAILWAY_ENVIRONMENT");
-        return env != null && !env.isEmpty() ? UPLOAD_DIR_PROD : UPLOAD_DIR_LOCAL;
+    private String generateSlug(String name) {
+        String normalized = Normalizer.normalize(name, Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        String slug = normalized.toLowerCase()
+                .replaceAll("[^a-z0-9\\s-]", "")
+                .trim()
+                .replaceAll("\\s+", "-")
+                .replaceAll("-+", "-");
+        if (!empresaRepository.existsBySlug(slug)) return slug;
+        int i = 2;
+        while (empresaRepository.existsBySlug(slug + "-" + i)) i++;
+        return slug + "-" + i;
     }
 
     public List<Empresa> getEmpresasByUserCode(String userCode) {  // Plural y List
@@ -41,6 +48,10 @@ public class EmpresaService {
 
     public Optional<Empresa> getEmpresaById(Long id) {
         return empresaRepository.findById(id);
+    }
+
+    public Optional<Empresa> getEmpresaBySlug(String slug) {
+        return empresaRepository.findBySlug(slug);
     }
 
     public List<Empresa> getAllEmpresas() {
@@ -95,7 +106,9 @@ public class EmpresaService {
         //         throw new IllegalArgumentException("La imagen especificada no existe en el servidor");
         //     }
         // }
-        // --- Cloudinary: la URL retornada por el upload ya es valida ---
+        if (empresa.getSlug() == null || empresa.getSlug().isBlank()) {
+            empresa.setSlug(generateSlug(empresa.getName().trim()));
+        }
         return empresaRepository.save(empresa);
     }
 
@@ -123,6 +136,10 @@ public class EmpresaService {
         empresa.setGradientAngle(empresaDetails.getGradientAngle());
         empresa.setInfoBoxColorHex(empresaDetails.getInfoBoxColorHex());
         empresa.setInfoBoxOpacity(empresaDetails.getInfoBoxOpacity());
+        // Regenerar slug si el nombre cambió y no hay slug aún
+        if (empresa.getSlug() == null || empresa.getSlug().isBlank()) {
+            empresa.setSlug(generateSlug(empresa.getName().trim()));
+        }
         return empresaRepository.save(empresa);
     }
 
@@ -149,6 +166,17 @@ public class EmpresaService {
             throw new RuntimeException("Empresa no encontrada");
         }
         Empresa empresa = optionalEmpresa.get();
+
+        boolean tieneVerifActiva = empresaVerificacionRepository
+                .findTopByEmpresaIdOrderByCreatedAtDesc(id)
+                .filter(v -> "ACTIVE".equals(v.getStatus()))
+                .isPresent();
+        if (tieneVerifActiva) {
+            throw new IllegalStateException(
+                "\"" + empresa.getName() + "\" tiene una verificacion activa. " +
+                "Cancela la verificacion antes de eliminar la empresa."
+            );
+        }
 
         int presupuestosCount = presupuestoRepository.findByEmpresaId(id).size();
         if (presupuestosCount > 0) {

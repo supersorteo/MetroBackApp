@@ -325,13 +325,35 @@ public class EmpresaClienteController {
 
     @GetMapping("/empresas/id/{id}")
     public ResponseEntity<?> getEmpresaById(@PathVariable Long id) {
-        Optional<Empresa> empresa = empresaService.getEmpresaById(id);
-        if (empresa.isEmpty()) {
-            Map<String, String> errorResponse = new HashMap<>();
-            errorResponse.put("error", "Empresa no encontrada con ID: " + id);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
+        Optional<Empresa> opt = empresaService.getEmpresaById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Empresa no encontrada con ID: " + id));
         }
-        return ResponseEntity.ok(empresa.get());
+        Empresa e = opt.get();
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", e.getId()); m.put("name", e.getName()); m.put("phone", e.getPhone());
+        m.put("email", e.getEmail()); m.put("description", e.getDescription());
+        m.put("logoUrl", e.getLogoUrl()); m.put("userCode", e.getUserCode());
+        m.put("website", e.getWebsite()); m.put("tiktok", e.getTiktok());
+        m.put("instagram", e.getInstagram()); m.put("facebook", e.getFacebook());
+        m.put("cuilCuit", e.getCuilCuit()); m.put("primaryColor", e.getPrimaryColor());
+        m.put("secondaryColor", e.getSecondaryColor()); m.put("secondaryColor2", e.getSecondaryColor2());
+        m.put("textColor", e.getTextColor()); m.put("tableColor", e.getTableColor());
+        m.put("tableTextColor", e.getTableTextColor()); m.put("tableBodyColor", e.getTableBodyColor());
+        m.put("gradientAngle", e.getGradientAngle()); m.put("infoBoxColorHex", e.getInfoBoxColorHex());
+        m.put("infoBoxOpacity", e.getInfoBoxOpacity()); m.put("slug", e.getSlug());
+        Optional<EmpresaVerificacion> ev = verificacionService.getLatest(e.getId());
+        if (ev.isPresent()) {
+            Map<String, Object> v = new java.util.LinkedHashMap<>();
+            v.put("status", ev.get().getStatus());
+            v.put("startsAt", ev.get().getStartsAt() != null ? ev.get().getStartsAt().toString() : null);
+            v.put("expiresAt", ev.get().getExpiresAt() != null ? ev.get().getExpiresAt().toString() : null);
+            m.put("verificacion", v);
+        } else {
+            m.put("verificacion", null);
+        }
+        return ResponseEntity.ok(m);
     }
 
     // DISABLED: expone datos de todos los usuarios sin filtro — usar /empresas/{userCode}
@@ -404,11 +426,15 @@ public class EmpresaClienteController {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Sin permiso para eliminar esta empresa"));
             }
 
-            // Eliminar logo
+            // Guardar logoUrl antes de borrar de BD
             String logoUrl = empresa.getLogoUrl();
+
+            // 1. Borrar de BD primero — lanza IllegalStateException si tiene presupuestos
+            empresaService.deleteEmpresa(id);
+
+            // 2. Solo si BD delete exitosa, borrar logo de Cloudinary/disco
             if (logoUrl != null && !logoUrl.isBlank()) {
                 if (isProduction()) {
-                    // Cloudinary — validar que la imagen pertenece al userCode (anti-IDOR)
                     String publicId = cloudinaryService.extractPublicId(logoUrl);
                     if (publicId.startsWith("metro/logos/" + empresa.getUserCode() + "_")) {
                         cloudinaryService.delete(logoUrl);
@@ -416,7 +442,6 @@ public class EmpresaClienteController {
                         log.warn("[Security] logoUrl no pertenece a userCode={}: {}", empresa.getUserCode(), logoUrl);
                     }
                 } else {
-                    // Local — disco
                     String fileName = logoUrl.substring(logoUrl.lastIndexOf("/") + 1);
                     String safeFileName = StringUtils.cleanPath(fileName);
                     Path filePath = Paths.get(getUploadDir() + safeFileName);
@@ -427,8 +452,10 @@ public class EmpresaClienteController {
                 }
             }
 
-            empresaService.deleteEmpresa(id);
             return ResponseEntity.noContent().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", e.getMessage()));
         } catch (AccessDeniedException e) {
             log.error("Permisos insuficientes al eliminar imagen de empresa {}: {}", id, e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -437,9 +464,6 @@ public class EmpresaClienteController {
             log.error("Error IO al eliminar imagen de empresa {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "No se pudo eliminar la imagen", "details", e.getMessage()));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             log.error("Error al eliminar empresa {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
