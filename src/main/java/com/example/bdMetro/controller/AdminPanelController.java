@@ -160,13 +160,11 @@ public class AdminPanelController {
         }
     }
 
-    /** PUT /admin-panel/verificaciones/{id}/cancelar — admin cancela con motivo */
+    /** PUT /admin-panel/verificaciones/{id}/cancelar — admin cancela verificacion */
     @PutMapping("/verificaciones/{id}/cancelar")
-    public ResponseEntity<?> cancelarVerificacion(@PathVariable Long id,
-                                                   @RequestBody(required = false) Map<String, Object> body) {
+    public ResponseEntity<?> cancelarVerificacion(@PathVariable Long id) {
         try {
-            String reason = body != null ? body.getOrDefault("reason", "").toString() : "";
-            return ResponseEntity.ok(verificacionService.cancelarVerificacion(id, reason));
+            return ResponseEntity.ok(verificacionService.cancelarVerificacion(id));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

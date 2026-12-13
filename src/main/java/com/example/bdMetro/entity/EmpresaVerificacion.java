@@ -36,9 +36,6 @@ public class EmpresaVerificacion {
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
 
-    @Column(name = "cancel_reason", length = 500)
-    private String cancelReason;
-
     public EmpresaVerificacion() {}
 
     public Long getId() { return id; }
@@ -68,6 +65,4 @@ public class EmpresaVerificacion {
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 
-    public String getCancelReason() { return cancelReason; }
-    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
 }

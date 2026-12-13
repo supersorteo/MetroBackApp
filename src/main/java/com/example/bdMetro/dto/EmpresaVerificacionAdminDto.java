@@ -14,8 +14,6 @@ public class EmpresaVerificacionAdminDto {
     private String createdAt;
     private String expiresAt;
     private String status;
-    private String cancelReason;
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -48,9 +46,6 @@ public class EmpresaVerificacionAdminDto {
 
     public String getMoneda() { return moneda; }
     public void setMoneda(String moneda) { this.moneda = moneda; }
-
-    public String getCancelReason() { return cancelReason; }
-    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
 
     private String empresaPhone;
     public String getEmpresaPhone() { return empresaPhone; }

@@ -148,7 +148,6 @@ public class EmpresaVerificacionService {
             }
             dto.setExpiresAt(expiresAt != null ? expiresAt.toString() : null);
             dto.setStatus(ev.getStatus());
-            dto.setCancelReason(ev.getCancelReason());
             empresaService.getEmpresaById(ev.getEmpresaId()).ifPresent(e -> {
                 dto.setEmpresaNombre(e.getName());
                 dto.setCuilCuit(e.getCuilCuit());
@@ -166,11 +165,10 @@ public class EmpresaVerificacionService {
     }
 
     @Transactional
-    public EmpresaVerificacion cancelarVerificacion(Long id, String reason) {
+    public EmpresaVerificacion cancelarVerificacion(Long id) {
         EmpresaVerificacion ev = repo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Verificación no encontrada"));
         ev.setStatus("CANCELLED");
-        ev.setCancelReason(reason != null ? reason.strip() : null);
         return repo.save(ev);
     }
 
