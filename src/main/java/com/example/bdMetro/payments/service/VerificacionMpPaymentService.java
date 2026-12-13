@@ -63,8 +63,10 @@ public class VerificacionMpPaymentService {
     @Transactional
     public VerificacionPaymentResponse createCheckout(CreateVerificacionMpRequest request, String userCode) {
         requireMercadoPagoEnabled();
+        empresaVerificacionService.validarEmpresaParaPago(request.empresaId(), userCode);
 
-        BigDecimal amountUsd = empresaVerificacionService.getPrecioUsd(request.planMonths(), "AR");
+        String countryCode = empresaVerificacionService.resolveCountryForUser(userCode);
+        BigDecimal amountUsd = empresaVerificacionService.getPrecioUsd(request.planMonths(), countryCode);
         BigDecimal exchangeRate = fxRateService.getRate("ARS");
         BigDecimal amountArs = amountUsd.multiply(exchangeRate).setScale(2, RoundingMode.HALF_UP);
 
@@ -80,7 +82,7 @@ public class VerificacionMpPaymentService {
         order.setProvider(PROVIDER);
         order.setStatus(STATUS_PENDING);
         order.setStatusDetail("Orden creada localmente");
-        order.setCountryCode("AR");
+        order.setCountryCode(countryCode);
         order.setCurrencyCode("ARS");
         order.setPlanMonths(request.planMonths());
         order.setAmountUsd(amountUsd);

@@ -174,6 +174,22 @@ public class EmpresaVerificacionService {
         return repo.save(ev);
     }
 
+    public String resolveCountryForUser(String userCode) {
+        AccessCode ac = accessCodeRepository.findByCode(userCode);
+        return (ac != null && ac.getPais() != null) ? ac.getPais() : "AR";
+    }
+
+    public void validarEmpresaParaPago(Long empresaId, String userCode) {
+        Empresa empresa = empresaService.getEmpresaById(empresaId)
+                .orElseThrow(() -> new IllegalArgumentException("Empresa no encontrada"));
+        if (!empresa.getUserCode().equals(userCode)) {
+            throw new SecurityException("No autorizado: la empresa no pertenece a este usuario");
+        }
+        if (empresa.getCuilCuit() == null || empresa.getCuilCuit().isBlank()) {
+            throw new IllegalStateException("La empresa debe tener CUIT/RUT para activar la verificación");
+        }
+    }
+
     @Transactional
     public EmpresaVerificacion iniciarVerificacionOnline(Long empresaId, int planMonths,
                                                           String userCode, String provider,
@@ -183,6 +199,9 @@ public class EmpresaVerificacionService {
 
         if (!empresa.getUserCode().equals(userCode)) {
             throw new SecurityException("No autorizado: la empresa no pertenece a este usuario");
+        }
+        if (empresa.getCuilCuit() == null || empresa.getCuilCuit().isBlank()) {
+            throw new IllegalStateException("La empresa debe tener CUIT/RUT para activar la verificación");
         }
 
         BigDecimal precio = resolverPrecio(planMonths, countryCode != null ? countryCode : "AR");

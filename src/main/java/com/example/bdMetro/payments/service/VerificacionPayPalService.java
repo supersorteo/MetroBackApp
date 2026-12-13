@@ -52,8 +52,10 @@ public class VerificacionPayPalService {
     @Transactional
     public VerificacionPaymentResponse createCheckout(CreateVerificacionPayPalRequest request, String userCode) {
         requirePayPalEnabled();
+        empresaVerificacionService.validarEmpresaParaPago(request.empresaId(), userCode);
 
-        String countryCode = request.countryCode() != null ? request.countryCode().trim().toUpperCase(Locale.ROOT) : "AR";
+        // Country derived from server (AccessCode) — not from client request to prevent price manipulation
+        String countryCode = empresaVerificacionService.resolveCountryForUser(userCode);
         BigDecimal amountUsd = empresaVerificacionService.getPrecioUsd(request.planMonths(), countryCode);
 
         String externalId  = "VPP-" + UUID.randomUUID();
