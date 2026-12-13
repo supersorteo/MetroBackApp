@@ -249,7 +249,8 @@ public class VerificacionMpPaymentService {
     }
 
     private String resolveCallbackUrl(String callbackUrl) {
-        if (callbackUrl != null && !callbackUrl.isBlank()) return callbackUrl.trim();
+        // Always use the server-configured URL to prevent open redirect attacks.
+        // The client-supplied callbackUrl is intentionally ignored.
         return appBaseUrl + "/payment-result";
     }
 
