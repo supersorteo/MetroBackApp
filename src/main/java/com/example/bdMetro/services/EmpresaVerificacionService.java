@@ -175,11 +175,58 @@ public class EmpresaVerificacionService {
     }
 
     @Transactional
+    public EmpresaVerificacion iniciarVerificacionOnline(Long empresaId, int planMonths,
+                                                          String userCode, String provider,
+                                                          String countryCode) {
+        Empresa empresa = empresaService.getEmpresaById(empresaId)
+                .orElseThrow(() -> new IllegalArgumentException("Empresa no encontrada"));
+
+        if (!empresa.getUserCode().equals(userCode)) {
+            throw new SecurityException("No autorizado: la empresa no pertenece a este usuario");
+        }
+
+        BigDecimal precio = resolverPrecio(planMonths, countryCode != null ? countryCode : "AR");
+
+        EmpresaVerificacion ev = new EmpresaVerificacion();
+        ev.setEmpresaId(empresaId);
+        ev.setPlanMonths(planMonths);
+        ev.setAmountUsd(precio);
+        ev.setPaymentMethod(provider);
+        ev.setStatus("ACTIVE");
+        ev.setCreatedAt(Instant.now());
+        ev.setStartsAt(Instant.now());
+        ev.setExpiresAt(Instant.now().plus(planMonths * 30L, ChronoUnit.DAYS));
+        EmpresaVerificacion saved = repo.save(ev);
+
+        adminSseService.broadcast("verificacion-activada-online", Map.of("provider", provider));
+
+        return saved;
+    }
+
+    public BigDecimal getPrecioUsd(int planMonths, String pais) {
+        return resolverPrecio(planMonths, pais);
+    }
+
+    @Transactional
     public void eliminarVerificacion(Long id) {
         if (!repo.existsById(id)) {
             throw new IllegalArgumentException("Verificación no encontrada");
         }
         repo.deleteById(id);
+    }
+
+    @Transactional
+    public void descartarCancelacion(Long empresaId, String userCode) {
+        Empresa empresa = empresaService.getEmpresaById(empresaId)
+                .orElseThrow(() -> new IllegalArgumentException("Empresa no encontrada"));
+        if (!empresa.getUserCode().equals(userCode)) {
+            throw new SecurityException("No autorizado");
+        }
+        repo.findTopByEmpresaIdOrderByCreatedAtDesc(empresaId).ifPresent(ev -> {
+            if ("CANCELLED".equals(ev.getStatus())) {
+                repo.delete(ev);
+            }
+        });
     }
 
     private String resolverMoneda(String pais) {

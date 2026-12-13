@@ -52,12 +52,34 @@ public class EmpresaVerificacionController {
         }
     }
 
-    /** Perfil público de empresa por slug — sin autenticación */
+    /** Usuario: descarta una cancelación (elimina el registro CANCELLED) */
+    @DeleteMapping("/empresa-verificacion/{empresaId}/cancelacion")
+    public ResponseEntity<?> descartarCancelacion(
+            @PathVariable Long empresaId,
+            HttpServletRequest request) {
+        String userCode = request.getHeader("X-User-Code");
+        if (userCode == null || userCode.isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "Autenticación requerida"));
+        }
+        try {
+            verificacionService.descartarCancelacion(empresaId, userCode);
+            return ResponseEntity.ok(Map.of("ok", true));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /** Perfil público de empresa por slug — solo si tiene verificación activa */
     @GetMapping("/empresa/public/{slug}")
     public ResponseEntity<?> getEmpresaPublica(@PathVariable String slug) {
         return empresaService.getEmpresaBySlug(slug).map(empresa -> {
             Optional<EmpresaVerificacion> verif = verificacionService.getActiveVerificacion(empresa.getId());
-            Map<String, Object> response = buildPublicProfile(empresa, verif.orElse(null));
+            if (verif.isEmpty()) {
+                return ResponseEntity.notFound().<Map<String, Object>>build();
+            }
+            Map<String, Object> response = buildPublicProfile(empresa, verif.get());
             return ResponseEntity.ok(response);
         }).orElse(ResponseEntity.notFound().build());
     }
@@ -72,6 +94,7 @@ public class EmpresaVerificacionController {
         map.put("description", empresa.getDescription());
         map.put("logoUrl", empresa.getLogoUrl());
         map.put("website", empresa.getWebsite());
+        map.put("cuilCuit", empresa.getCuilCuit());
         map.put("instagram", empresa.getInstagram());
         map.put("facebook", empresa.getFacebook());
         map.put("tiktok", empresa.getTiktok());

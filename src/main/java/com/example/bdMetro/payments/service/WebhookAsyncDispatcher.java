@@ -11,9 +11,12 @@ public class WebhookAsyncDispatcher {
     private static final Logger log = LoggerFactory.getLogger(WebhookAsyncDispatcher.class);
 
     private final MembershipPaymentService membershipPaymentService;
+    private final VerificacionMpPaymentService verificacionMpPaymentService;
 
-    public WebhookAsyncDispatcher(MembershipPaymentService membershipPaymentService) {
+    public WebhookAsyncDispatcher(MembershipPaymentService membershipPaymentService,
+                                   VerificacionMpPaymentService verificacionMpPaymentService) {
         this.membershipPaymentService = membershipPaymentService;
+        this.verificacionMpPaymentService = verificacionMpPaymentService;
     }
 
     @Async
@@ -23,6 +26,16 @@ public class WebhookAsyncDispatcher {
             membershipPaymentService.processMercadoPagoWebhook(xSignature, xRequestId, dataId, type, rawBody);
         } catch (Exception e) {
             log.error("[MP-WEBHOOK] Error procesando pago dataId={} type={}: {}", dataId, type, e.getMessage(), e);
+        }
+    }
+
+    @Async
+    public void dispatchVerificacionMercadoPago(String xSignature, String xRequestId,
+                                                 String dataId, String type, String rawBody) {
+        try {
+            verificacionMpPaymentService.processMercadoPagoWebhook(xSignature, xRequestId, dataId, type, rawBody);
+        } catch (Exception e) {
+            log.error("[VERIF-MP-WEBHOOK] Error dataId={} type={}: {}", dataId, type, e.getMessage(), e);
         }
     }
 }

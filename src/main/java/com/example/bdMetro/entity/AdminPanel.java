@@ -79,6 +79,15 @@ public class AdminPanel {
     @Column(name = "tasa_cambio", columnDefinition = "numeric(15,6)")
     private BigDecimal tasaCambio;
 
+    @Column(name = "precio_verif_3m_usd", precision = 10, scale = 2)
+    private BigDecimal precioVerif3mUsd = new BigDecimal("8.00");
+
+    @Column(name = "precio_verif_6m_usd", precision = 10, scale = 2)
+    private BigDecimal precioVerif6mUsd = new BigDecimal("14.00");
+
+    @Column(name = "precio_verif_12m_usd", precision = 10, scale = 2)
+    private BigDecimal precioVerif12mUsd = new BigDecimal("21.00");
+
     public String getId()           { return id; }
     public void   setId(String id)  { this.id = id; }
 
@@ -150,4 +159,13 @@ public class AdminPanel {
 
     public BigDecimal getTasaCambio() { return tasaCambio; }
     public void setTasaCambio(BigDecimal v) { this.tasaCambio = v; }
+
+    public BigDecimal getPrecioVerif3mUsd() { return precioVerif3mUsd; }
+    public void setPrecioVerif3mUsd(BigDecimal v) { this.precioVerif3mUsd = v; }
+
+    public BigDecimal getPrecioVerif6mUsd() { return precioVerif6mUsd; }
+    public void setPrecioVerif6mUsd(BigDecimal v) { this.precioVerif6mUsd = v; }
+
+    public BigDecimal getPrecioVerif12mUsd() { return precioVerif12mUsd; }
+    public void setPrecioVerif12mUsd(BigDecimal v) { this.precioVerif12mUsd = v; }
 }

@@ -123,6 +123,9 @@ public class AdminPanelService {
             if (payload.getPrecio12Meses() != null) admin.setPrecio12Meses(payload.getPrecio12Meses().max(BigDecimal.ZERO));
             if (payload.getTasaCambio() != null) admin.setTasaCambio(
                     payload.getTasaCambio().max(BigDecimal.ZERO).min(BigDecimal.valueOf(100_000_000)));
+            if (payload.getPrecioVerif3mUsd()  != null) admin.setPrecioVerif3mUsd(payload.getPrecioVerif3mUsd().max(BigDecimal.ZERO));
+            if (payload.getPrecioVerif6mUsd()  != null) admin.setPrecioVerif6mUsd(payload.getPrecioVerif6mUsd().max(BigDecimal.ZERO));
+            if (payload.getPrecioVerif12mUsd() != null) admin.setPrecioVerif12mUsd(payload.getPrecioVerif12mUsd().max(BigDecimal.ZERO));
             applyDefaultLimits(admin);
             return toLimitsDto(adminPanelRepository.save(admin));
         });
@@ -203,6 +206,9 @@ public class AdminPanelService {
             admin.setMensajeBurbuja("Precios de {mes} Actualizados");
             dirty = true;
         }
+        if (admin.getPrecioVerif3mUsd() == null)  { admin.setPrecioVerif3mUsd(new BigDecimal("8.00"));  dirty = true; }
+        if (admin.getPrecioVerif6mUsd() == null)  { admin.setPrecioVerif6mUsd(new BigDecimal("14.00")); dirty = true; }
+        if (admin.getPrecioVerif12mUsd() == null) { admin.setPrecioVerif12mUsd(new BigDecimal("21.00")); dirty = true; }
         return dirty;
     }
 
@@ -242,6 +248,9 @@ public class AdminPanelService {
         dto.setPrecio12Meses(admin.getPrecio12Meses());
         dto.setMoneda(admin.getMoneda());
         dto.setTasaCambio(admin.getTasaCambio());
+        dto.setPrecioVerif3mUsd(admin.getPrecioVerif3mUsd());
+        dto.setPrecioVerif6mUsd(admin.getPrecioVerif6mUsd());
+        dto.setPrecioVerif12mUsd(admin.getPrecioVerif12mUsd());
         // Tasa efectiva actual para pre-cargar en el frontend
         if (admin.getTasaCambio() != null && admin.getTasaCambio().compareTo(BigDecimal.ZERO) > 0) {
             dto.setTasaActual(admin.getTasaCambio());

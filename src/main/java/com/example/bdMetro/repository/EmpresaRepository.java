@@ -22,6 +22,10 @@ public interface EmpresaRepository extends JpaRepository<Empresa, Long> {
 
     void deleteByUserCode(String userCode);
 
+    Optional<Empresa> findBySlug(String slug);
+
+    boolean existsBySlug(String slug);
+
     @Modifying
     @Query("UPDATE Empresa e SET e.userCode = :newCode WHERE LOWER(e.userCode) = LOWER(:oldCode)")
     void updateUserCode(@Param("oldCode") String oldCode, @Param("newCode") String newCode);

@@ -85,4 +85,17 @@ public class AdminMembershipLimitsDto {
     private BigDecimal tasaActual;
     public BigDecimal getTasaActual() { return tasaActual; }
     public void setTasaActual(BigDecimal v) { this.tasaActual = v; }
+
+    private BigDecimal precioVerif3mUsd;
+    private BigDecimal precioVerif6mUsd;
+    private BigDecimal precioVerif12mUsd;
+
+    public BigDecimal getPrecioVerif3mUsd() { return precioVerif3mUsd; }
+    public void setPrecioVerif3mUsd(BigDecimal v) { this.precioVerif3mUsd = v; }
+
+    public BigDecimal getPrecioVerif6mUsd() { return precioVerif6mUsd; }
+    public void setPrecioVerif6mUsd(BigDecimal v) { this.precioVerif6mUsd = v; }
+
+    public BigDecimal getPrecioVerif12mUsd() { return precioVerif12mUsd; }
+    public void setPrecioVerif12mUsd(BigDecimal v) { this.precioVerif12mUsd = v; }
 }

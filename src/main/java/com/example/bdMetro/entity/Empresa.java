@@ -42,6 +42,9 @@ public class Empresa {
     private String infoBoxColorHex;
     private Double infoBoxOpacity;
 
+    @Column(name = "slug", unique = true, length = 100)
+    private String slug;
+
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
@@ -174,6 +177,9 @@ public class Empresa {
 
     public Double getInfoBoxOpacity() { return infoBoxOpacity; }
     public void setInfoBoxOpacity(Double infoBoxOpacity) { this.infoBoxOpacity = infoBoxOpacity; }
+
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
 
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
