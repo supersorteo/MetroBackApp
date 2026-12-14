@@ -78,7 +78,7 @@ public class VerificacionPaymentOrder {
     @Column(columnDefinition = "TEXT")
     private String notificationUrl;
 
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String rawProviderPayload;
 
     private Long empresaVerificacionId;

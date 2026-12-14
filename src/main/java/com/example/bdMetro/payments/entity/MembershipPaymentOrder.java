@@ -85,7 +85,7 @@ public class MembershipPaymentOrder {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String rawProviderPayload;
 
     @PrePersist
