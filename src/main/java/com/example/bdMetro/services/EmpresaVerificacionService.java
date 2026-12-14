@@ -7,6 +7,7 @@ import com.example.bdMetro.entity.EmpresaVerificacion;
 import com.example.bdMetro.payments.service.FxRateService;
 import com.example.bdMetro.repository.AccessCodeRepository;
 import com.example.bdMetro.repository.EmpresaVerificacionRepository;
+import com.example.bdMetro.util.CountryCatalog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -174,7 +175,7 @@ public class EmpresaVerificacionService {
 
     public String resolveCountryForUser(String userCode) {
         AccessCode ac = accessCodeRepository.findByCode(userCode);
-        return (ac != null && ac.getPais() != null) ? ac.getPais() : "AR";
+        return (ac != null && ac.getPais() != null) ? CountryCatalog.normalizeCode(ac.getPais()) : "AR";
     }
 
     public void validarEmpresaParaPago(Long empresaId, String userCode) {
@@ -248,7 +249,7 @@ public class EmpresaVerificacionService {
 
     private String resolverMoneda(String pais) {
         if (pais == null) return "USD";
-        return switch (pais.toUpperCase()) {
+        return switch (CountryCatalog.normalizeCode(pais)) {
             case "AR" -> "ARS";
             case "UY" -> "UYU";
             case "CO" -> "COP";
