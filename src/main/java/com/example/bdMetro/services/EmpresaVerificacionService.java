@@ -48,6 +48,13 @@ public class EmpresaVerificacionService {
         return repo.findTopByEmpresaIdOrderByCreatedAtDesc(empresaId);
     }
 
+    public String efectiveStatus(EmpresaVerificacion ev) {
+        if ("ACTIVE".equals(ev.getStatus()) && ev.getExpiresAt() != null && !ev.getExpiresAt().isAfter(Instant.now())) {
+            return "EXPIRED";
+        }
+        return ev.getStatus();
+    }
+
     public Optional<EmpresaVerificacion> getActiveVerificacion(Long empresaId) {
         return repo.findTopByEmpresaIdOrderByCreatedAtDesc(empresaId)
                 .filter(v -> "ACTIVE".equals(v.getStatus()))
@@ -148,7 +155,8 @@ public class EmpresaVerificacionService {
                 if (base != null) expiresAt = base.plus(ev.getPlanMonths() * 30L, ChronoUnit.DAYS);
             }
             dto.setExpiresAt(expiresAt != null ? expiresAt.toString() : null);
-            dto.setStatus(ev.getStatus());
+            boolean vencida = "ACTIVE".equals(ev.getStatus()) && expiresAt != null && !expiresAt.isAfter(Instant.now());
+            dto.setStatus(vencida ? "EXPIRED" : ev.getStatus());
             empresaService.getEmpresaById(ev.getEmpresaId()).ifPresent(e -> {
                 dto.setEmpresaNombre(e.getName());
                 dto.setCuilCuit(e.getCuilCuit());

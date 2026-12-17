@@ -66,6 +66,9 @@ public class VerificacionMpPaymentService {
         empresaVerificacionService.validarEmpresaParaPago(request.empresaId(), userCode);
 
         String countryCode = empresaVerificacionService.resolveCountryForUser(userCode);
+        if (!"AR".equals(countryCode)) {
+            throw new IllegalArgumentException("Mercado Pago solo está disponible para Argentina");
+        }
         BigDecimal amountUsd = empresaVerificacionService.getPrecioUsd(request.planMonths(), countryCode);
         BigDecimal exchangeRate = fxRateService.getRate("ARS");
         BigDecimal amountArs = amountUsd.multiply(exchangeRate).setScale(2, RoundingMode.HALF_UP);
@@ -106,7 +109,7 @@ public class VerificacionMpPaymentService {
 
     @Transactional
     public VerificacionPaymentStatusResponse getOrderStatus(String externalId, String paymentId) {
-        VerificacionPaymentOrder order = orderRepository.findByExternalId(externalId)
+        VerificacionPaymentOrder order = orderRepository.findByExternalIdForUpdate(externalId)
                 .orElseThrow(() -> new IllegalArgumentException("No existe la orden " + externalId));
 
         if (isFinalStatus(order.getStatus())) {
@@ -148,7 +151,7 @@ public class VerificacionMpPaymentService {
             return;
         }
 
-        VerificacionPaymentOrder order = orderRepository.findByExternalId(externalReference)
+        VerificacionPaymentOrder order = orderRepository.findByExternalIdForUpdate(externalReference)
                 .orElseThrow(() -> new IllegalArgumentException("No existe la orden " + externalReference));
 
         validatePaymentMatchesOrder(order, payment);
@@ -202,21 +205,17 @@ public class VerificacionMpPaymentService {
 
     private void activarVerificacion(VerificacionPaymentOrder order) {
         if (order.getEmpresaVerificacionId() != null) return;
-        try {
-            EmpresaVerificacion ev = empresaVerificacionService.iniciarVerificacionOnline(
-                    order.getEmpresaId(), order.getPlanMonths(), order.getUserCode(),
-                    PROVIDER, order.getCountryCode());
-            order.setEmpresaVerificacionId(ev.getId());
-            log.info("[VERIF-MP] Verificacion activada | empresaId={} | evId={}", order.getEmpresaId(), ev.getId());
-        } catch (Exception e) {
-            log.error("[VERIF-MP] Error activando verificacion | empresaId={}: {}", order.getEmpresaId(), e.getMessage(), e);
-        }
+        EmpresaVerificacion ev = empresaVerificacionService.iniciarVerificacionOnline(
+                order.getEmpresaId(), order.getPlanMonths(), order.getUserCode(),
+                PROVIDER, order.getCountryCode());
+        order.setEmpresaVerificacionId(ev.getId());
+        log.info("[VERIF-MP] Verificacion activada | empresaId={} | evId={}", order.getEmpresaId(), ev.getId());
     }
 
     private Map<String, Object> buildPreferencePayload(VerificacionPaymentOrder order,
                                                         String successUrl, String callbackUrl) {
-        String failureUrl = firstNonBlank(mercadoPagoProperties.getFailureUrl(), callbackUrl);
-        String pendingUrl = firstNonBlank(mercadoPagoProperties.getPendingUrl(), callbackUrl);
+        String failureUrl = callbackUrl;
+        String pendingUrl = callbackUrl;
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("items", List.of(Map.of(
@@ -251,9 +250,8 @@ public class VerificacionMpPaymentService {
     }
 
     private String resolveCallbackUrl(String callbackUrl) {
-        // Always use the server-configured URL to prevent open redirect attacks.
-        // The client-supplied callbackUrl is intentionally ignored.
-        return appBaseUrl + "/payment-result";
+        // El retorno de verificación lo procesa el dashboard del front; nunca usar la URL del cliente (open redirect).
+        return mercadoPagoProperties.frontendBase() + "/dashboard";
     }
 
     private String resolveInitPoint(JsonNode preference, String callbackUrl) {

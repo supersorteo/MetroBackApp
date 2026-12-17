@@ -183,4 +183,16 @@ public class AccessCode {
     public void setSessionToken(String sessionToken) {
         this.sessionToken = sessionToken;
     }
+
+    @Transient
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long empresaCount;
+
+    public Long getEmpresaCount() {
+        return empresaCount;
+    }
+
+    public void setEmpresaCount(Long empresaCount) {
+        this.empresaCount = empresaCount;
+    }
 }

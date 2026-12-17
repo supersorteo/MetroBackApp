@@ -70,6 +70,19 @@ public class MercadoPagoProperties {
         this.failureUrl = failureUrl;
     }
 
+    public String frontendBase() {
+        if (successUrl != null && !successUrl.isBlank()) {
+            try {
+                java.net.URI uri = java.net.URI.create(successUrl.trim());
+                if (uri.getScheme() != null && uri.getAuthority() != null) {
+                    return uri.getScheme() + "://" + uri.getAuthority();
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return "http://localhost:4200";
+    }
+
     public String getPendingUrl() {
         return pendingUrl;
     }

@@ -75,7 +75,9 @@ public class AuthenticationService {
     }
 
     public List<AccessCode> getCodesByPais(String pais) {
-        return accessCodeRepository.findByPaisIgnoreCaseAndLegacyFalse(CountryCatalog.displayName(pais));
+        List<AccessCode> codes = accessCodeRepository.findByPaisIgnoreCaseAndLegacyFalse(CountryCatalog.displayName(pais));
+        codes.forEach(ac -> ac.setEmpresaCount(empresaRepository.countByUserCode(ac.getCode())));
+        return codes;
     }
 
     @Cacheable(value = "accessCodes", key = "#code.toUpperCase()", unless = "#result == null")

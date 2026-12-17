@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.bdMetro.entity.EmpresaVerificacion;
+import com.example.bdMetro.payments.config.MercadoPagoProperties;
 import com.example.bdMetro.payments.config.PayPalProperties;
 import com.example.bdMetro.payments.dto.CreateVerificacionPayPalRequest;
 import com.example.bdMetro.payments.dto.VerificacionPaymentResponse;
@@ -36,13 +37,16 @@ public class VerificacionPayPalService {
     private final EmpresaVerificacionService empresaVerificacionService;
     private final PayPalProperties payPalProperties;
     private final PayPalClient payPalClient;
+    private final MercadoPagoProperties frontendProperties;
 
     public VerificacionPayPalService(
             VerificacionPaymentOrderRepository orderRepository,
             EmpresaVerificacionService empresaVerificacionService,
             PayPalProperties payPalProperties,
-            PayPalClient payPalClient
+            PayPalClient payPalClient,
+            MercadoPagoProperties frontendProperties
     ) {
+        this.frontendProperties = frontendProperties;
         this.orderRepository = orderRepository;
         this.empresaVerificacionService = empresaVerificacionService;
         this.payPalProperties = payPalProperties;
@@ -97,7 +101,7 @@ public class VerificacionPayPalService {
     public VerificacionPaymentStatusResponse capturePayment(String externalId, String paypalOrderId) {
         requirePayPalEnabled();
 
-        VerificacionPaymentOrder order = orderRepository.findByExternalId(externalId)
+        VerificacionPaymentOrder order = orderRepository.findByExternalIdForUpdate(externalId)
                 .orElseThrow(() -> new IllegalArgumentException("No existe la orden " + externalId));
 
         if (isFinalStatus(order.getStatus())) {
@@ -116,7 +120,7 @@ public class VerificacionPayPalService {
 
     @Transactional
     public VerificacionPaymentStatusResponse getOrderStatus(String externalId) {
-        VerificacionPaymentOrder order = orderRepository.findByExternalId(externalId)
+        VerificacionPaymentOrder order = orderRepository.findByExternalIdForUpdate(externalId)
                 .orElseThrow(() -> new IllegalArgumentException("No existe la orden " + externalId));
 
         if (!isFinalStatus(order.getStatus()) && order.getProviderPaymentId() != null) {
@@ -148,15 +152,11 @@ public class VerificacionPayPalService {
 
     private void activarVerificacion(VerificacionPaymentOrder order) {
         if (order.getEmpresaVerificacionId() != null) return;
-        try {
-            EmpresaVerificacion ev = empresaVerificacionService.iniciarVerificacionOnline(
-                    order.getEmpresaId(), order.getPlanMonths(), order.getUserCode(),
-                    PROVIDER, order.getCountryCode());
-            order.setEmpresaVerificacionId(ev.getId());
-            log.info("[VERIF-PP] Verificacion activada | empresaId={} | evId={}", order.getEmpresaId(), ev.getId());
-        } catch (Exception e) {
-            log.error("[VERIF-PP] Error activando verificacion | empresaId={}: {}", order.getEmpresaId(), e.getMessage(), e);
-        }
+        EmpresaVerificacion ev = empresaVerificacionService.iniciarVerificacionOnline(
+                order.getEmpresaId(), order.getPlanMonths(), order.getUserCode(),
+                PROVIDER, order.getCountryCode());
+        order.setEmpresaVerificacionId(ev.getId());
+        log.info("[VERIF-PP] Verificacion activada | empresaId={} | evId={}", order.getEmpresaId(), ev.getId());
     }
 
     private Map<String, Object> buildOrderPayload(VerificacionPaymentOrder order, String callbackUrl) {
@@ -185,7 +185,7 @@ public class VerificacionPayPalService {
         payload.put("purchase_units", List.of(purchaseUnit));
         payload.put("application_context", Map.of(
                 "return_url", buildReturnUrl(callbackUrl, order.getExternalId()),
-                "cancel_url", firstNonBlank(payPalProperties.getCancelUrl(), callbackUrl),
+                "cancel_url", callbackUrl,
                 "brand_name", "Metro App",
                 "landing_page", "LOGIN",
                 "user_action", "PAY_NOW"
@@ -200,12 +200,8 @@ public class VerificacionPayPalService {
     }
 
     private String resolveCallbackUrl(String callbackUrl) {
-        // Always use the server-configured URL to prevent open redirect attacks.
-        // The client-supplied callbackUrl is intentionally ignored.
-        if (payPalProperties.getSuccessUrl() != null && !payPalProperties.getSuccessUrl().isBlank()) {
-            return payPalProperties.getSuccessUrl();
-        }
-        return "http://localhost:4200/payment-result";
+        // El retorno de verificación lo procesa el dashboard del front; nunca usar la URL del cliente (open redirect).
+        return frontendProperties.frontendBase() + "/dashboard";
     }
 
     private String extractApprovalUrl(JsonNode order) {

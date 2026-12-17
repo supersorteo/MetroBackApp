@@ -311,7 +311,8 @@ public class EmpresaClienteController {
             EmpresaVerificacion ev = verifMap.get(e.getId());
             if (ev != null) {
                 Map<String, Object> v = new java.util.LinkedHashMap<>();
-                v.put("status", ev.getStatus());
+                v.put("id", ev.getId());
+                v.put("status", verificacionService.efectiveStatus(ev));
                 v.put("startsAt", ev.getStartsAt() != null ? ev.getStartsAt().toString() : null);
                 v.put("expiresAt", ev.getExpiresAt() != null ? ev.getExpiresAt().toString() : null);
                 m.put("verificacion", v);
@@ -346,7 +347,8 @@ public class EmpresaClienteController {
         Optional<EmpresaVerificacion> ev = verificacionService.getLatest(e.getId());
         if (ev.isPresent()) {
             Map<String, Object> v = new java.util.LinkedHashMap<>();
-            v.put("status", ev.get().getStatus());
+            v.put("id", ev.get().getId());
+            v.put("status", verificacionService.efectiveStatus(ev.get()));
             v.put("startsAt", ev.get().getStartsAt() != null ? ev.get().getStartsAt().toString() : null);
             v.put("expiresAt", ev.get().getExpiresAt() != null ? ev.get().getExpiresAt().toString() : null);
             m.put("verificacion", v);
