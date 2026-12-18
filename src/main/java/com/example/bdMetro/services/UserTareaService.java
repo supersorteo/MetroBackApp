@@ -31,6 +31,7 @@ public class UserTareaService {
         if (userTarea.getUserCode() == null || userTarea.getUserCode().isBlank()) {
             throw new IllegalArgumentException("userCode es requerido");
         }
+        userTarea.setId(null);
         userTarea.setDeleted(false);
         return userTareaRepository.save(userTarea);
     }
