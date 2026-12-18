@@ -1,5 +1,9 @@
 package com.example.bdMetro.controller;
 
+import com.example.bdMetro.configuration.AdminAuthInterceptor;
+import com.example.bdMetro.configuration.AdminTokenService;
+import com.example.bdMetro.services.AdminScopeService;
+
 import com.example.bdMetro.dto.ClaimCodeRequest;
 import com.example.bdMetro.dto.ImportResultDTO;
 import com.example.bdMetro.dto.LegacyCodeDTO;
@@ -32,7 +36,8 @@ public class LegacyCodeController {
     private AdminSseService adminSseService;
 
     @PostMapping("/api/admin/legacy-codes/import")
-    public ResponseEntity<?> importCodes() {
+    public ResponseEntity<?> importCodes(@RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         try {
             ImportResultDTO result = legacyCodeService.importFromJson();
             return ResponseEntity.ok(result);
@@ -43,7 +48,9 @@ public class LegacyCodeController {
     }
 
     @PostMapping("/api/admin/legacy-codes/import-file")
-    public ResponseEntity<?> importCodesFromFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<?> importCodesFromFile(@RequestParam("file") MultipartFile file,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         if (file.isEmpty()) return ResponseEntity.badRequest().body(Map.of("error", "El archivo está vacío."));
         try {
             ImportResultDTO result = legacyCodeService.importFromStream(file.getInputStream());
@@ -57,7 +64,9 @@ public class LegacyCodeController {
     @GetMapping("/api/admin/legacy-codes")
     public ResponseEntity<Page<LegacyCodeDTO>> getAll(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "50") int size,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         List<LegacyCode> all = legacyCodeService.getAll();
         int start = page * size;
         int end = Math.min(start + size, all.size());
@@ -71,19 +80,23 @@ public class LegacyCodeController {
     }
 
     @DeleteMapping("/api/admin/legacy-codes/expired")
-    public ResponseEntity<Map<String, Object>> deleteExpired() {
+    public ResponseEntity<Map<String, Object>> deleteExpired(@RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         int deleted = legacyCodeService.deleteExpiredUnclaimed();
         return ResponseEntity.ok(Map.of("deleted", deleted));
     }
 
     @DeleteMapping("/api/admin/legacy-codes")
-    public ResponseEntity<Map<String, Object>> deleteAll() {
+    public ResponseEntity<Map<String, Object>> deleteAll(@RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         int deleted = legacyCodeService.deleteAll();
         return ResponseEntity.ok(Map.of("deleted", deleted));
     }
 
     @DeleteMapping("/api/admin/legacy-codes/{code}/claim")
-    public ResponseEntity<?> resetClaim(@PathVariable String code) {
+    public ResponseEntity<?> resetClaim(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         try {
             legacyCodeService.resetClaim(code);
             return ResponseEntity.noContent().build();
@@ -93,7 +106,9 @@ public class LegacyCodeController {
     }
 
     @DeleteMapping("/api/admin/legacy-codes/{code}")
-    public ResponseEntity<?> deleteLegacyCode(@PathVariable String code) {
+    public ResponseEntity<?> deleteLegacyCode(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, "AR");
         try {
             legacyCodeService.deleteLegacyCode(code);
             return ResponseEntity.noContent().build();

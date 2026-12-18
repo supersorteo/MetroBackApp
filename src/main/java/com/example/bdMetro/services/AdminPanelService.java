@@ -9,16 +9,21 @@ import com.example.bdMetro.repository.AdminPanelRepository;
 import com.example.bdMetro.util.CountryCatalog;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 @Service
 public class AdminPanelService {
+
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Autowired
     private AdminPanelRepository adminPanelRepository;
@@ -48,6 +53,7 @@ public class AdminPanelService {
 
         List<AdminPanel> existing = adminPanelRepository.findAll();
         existing.forEach(admin -> {
+            if (!isHashed(admin.getPassword())) admin.setPassword(passwordEncoder.encode(admin.getPassword()));
             migrateLegacyLimits(admin);
             applyDefaultLimits(admin);
         });
@@ -61,7 +67,7 @@ public class AdminPanelService {
         a.setPais(CountryCatalog.normalizeCode(pais));
         a.setNombre(nombre);
         a.setUsername(username);
-        a.setPassword(password);
+        a.setPassword(passwordEncoder.encode(password));
         a.setFlag(flag);
         a.setMensajeBurbuja("Precios de {mes} Actualizados");
         applyDefaultLimits(a);
@@ -83,16 +89,60 @@ public class AdminPanelService {
 
     /** Verify credentials — returns the admin if valid, empty otherwise */
     public Optional<AdminPanel> login(String username, String password) {
+        if (username == null || password == null) return Optional.empty();
         return adminPanelRepository.findByUsername(username)
-                .filter(a -> a.getPassword().equals(password));
+                .filter(a -> verifyAndUpgrade(a, password));
     }
 
-    /** Update nombre, username and/or password */
-    public Optional<AdminPanel> update(String id, String nombre, String username, String password) {
+    private boolean isHashed(String stored) {
+        return stored != null && stored.startsWith("$2");
+    }
+
+    private boolean matches(AdminPanel a, String raw) {
+        String stored = a.getPassword();
+        if (stored == null || raw == null) return false;
+        if (isHashed(stored)) return passwordEncoder.matches(raw, stored);
+        return MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Migración transparente: una contraseña en texto plano se reemplaza por su hash tras un login correcto.
+    private boolean verifyAndUpgrade(AdminPanel a, String raw) {
+        if (!matches(a, raw)) return false;
+        if (!isHashed(a.getPassword())) {
+            a.setPassword(passwordEncoder.encode(raw));
+            adminPanelRepository.save(a);
+        }
+        return true;
+    }
+
+    public String resetPassword(String id) {
+        AdminPanel a = adminPanelRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Administrador no encontrado"));
+        String temp = generateTempPassword();
+        a.setPassword(passwordEncoder.encode(temp));
+        adminPanelRepository.save(a);
+        return temp;
+    }
+
+    private String generateTempPassword() {
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder(14);
+        for (int i = 0; i < 14; i++) sb.append(alphabet.charAt(rnd.nextInt(alphabet.length())));
+        return sb.toString();
+    }
+
+    /** Update nombre, username and/or password; cambiar usuario o contraseña exige la contraseña actual */
+    public Optional<AdminPanel> update(String id, String nombre, String username, String password, String currentPassword) {
         return adminPanelRepository.findById(id).map(a -> {
+            boolean changesUsername = username != null && !username.isBlank() && !username.equals(a.getUsername());
+            boolean changesPassword = password != null && !password.isBlank();
+            if ((changesUsername || changesPassword) && !matches(a, currentPassword)) {
+                throw new SecurityException("Contraseña actual incorrecta");
+            }
             if (nombre   != null && !nombre.isBlank())   a.setNombre(nombre);
-            if (username != null && !username.isBlank()) a.setUsername(username);
-            if (password != null && !password.isBlank()) a.setPassword(password);
+            if (changesUsername) a.setUsername(username);
+            if (changesPassword) a.setPassword(passwordEncoder.encode(password));
             return adminPanelRepository.save(a);
         });
     }

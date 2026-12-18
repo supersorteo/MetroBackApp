@@ -1,10 +1,13 @@
 package com.example.bdMetro.controller;
 
+import com.example.bdMetro.configuration.AdminAuthInterceptor;
+import com.example.bdMetro.configuration.AdminTokenService;
 import com.example.bdMetro.dto.AdminMembershipLimitsDto;
 import com.example.bdMetro.dto.EmpresaVerificacionAdminDto;
 import com.example.bdMetro.entity.AdminPanel;
 import com.example.bdMetro.payments.service.FxRateService;
 import com.example.bdMetro.services.AdminPanelService;
+import com.example.bdMetro.services.AdminScopeService;
 import com.example.bdMetro.services.AdminSseService;
 import com.example.bdMetro.services.EmpresaVerificacionService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +24,15 @@ public class AdminPanelController {
 
     @Autowired
     private AdminPanelService adminPanelService;
+
+    @Autowired
+    private AdminTokenService tokenService;
+
+    @Autowired
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    @org.springframework.beans.factory.annotation.Value("${admin.token.ttl-minutes:480}")
+    private long tokenTtlMinutes;
 
     @Autowired
     private AdminSseService adminSseService;
@@ -62,11 +74,16 @@ public class AdminPanelController {
 
     /** POST /admin-panel/login — verificar credenciales */
     @PostMapping("/login")
-    public ResponseEntity<AdminPanel> login(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> login(@RequestBody Map<String, String> body) {
         String username = body.get("username");
         String password = body.get("password");
         return adminPanelService.login(username, password)
-                .map(ResponseEntity::ok)
+                .map(admin -> {
+                    Map<String, Object> response = new java.util.LinkedHashMap<>(
+                            objectMapper.convertValue(admin, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}));
+                    response.put("token", tokenService.issue(admin.getId(), AdminTokenService.ROLE_ADMIN, admin.getPais(), tokenTtlMinutes));
+                    return ResponseEntity.ok(response);
+                })
                 .orElse(ResponseEntity.status(401).build());
     }
 
@@ -74,13 +91,18 @@ public class AdminPanelController {
     @PutMapping("/{id}")
     public ResponseEntity<AdminPanel> update(@PathVariable String id,
                                              @RequestBody Map<String, String> body) {
-        return adminPanelService.update(
-                id,
-                body.get("nombre"),
-                body.get("username"),
-                body.get("password")
-        ).map(ResponseEntity::ok)
-         .orElse(ResponseEntity.notFound().build());
+        try {
+            return adminPanelService.update(
+                    id,
+                    body.get("nombre"),
+                    body.get("username"),
+                    body.get("password"),
+                    body.get("currentPassword")
+            ).map(ResponseEntity::ok)
+             .orElse(ResponseEntity.notFound().build());
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).build();
+        }
     }
 
     @PutMapping("/{id}/limits")
@@ -138,19 +160,38 @@ public class AdminPanelController {
 
     /** GET /admin-panel/verificaciones-pendientes — solo PENDING_WHATSAPP (retrocompatibilidad) */
     @GetMapping("/verificaciones-pendientes")
-    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificacionesPendientes() {
-        return ResponseEntity.ok(verificacionService.getPendingWhatsAppAdmin());
+    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificacionesPendientes(
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        return ResponseEntity.ok(onlyOwnCountry(claims, verificacionService.getPendingWhatsAppAdmin()));
     }
 
     /** GET /admin-panel/verificaciones — todos los estados */
     @GetMapping("/verificaciones")
-    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificaciones() {
-        return ResponseEntity.ok(verificacionService.getAllAdmin());
+    public ResponseEntity<List<EmpresaVerificacionAdminDto>> getVerificaciones(
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        return ResponseEntity.ok(onlyOwnCountry(claims, verificacionService.getAllAdmin()));
+    }
+
+    private List<EmpresaVerificacionAdminDto> onlyOwnCountry(AdminTokenService.Claims claims,
+                                                             List<EmpresaVerificacionAdminDto> items) {
+        if (!AdminScopeService.isRestricted(claims)) return items;
+        return items.stream()
+                .filter(v -> AdminScopeService.allows(claims, verificacionService.resolveCountryForEmpresa(v.getEmpresaId())))
+                .toList();
+    }
+
+    private void requireVerificacionScope(AdminTokenService.Claims claims, Long id) {
+        if (!AdminScopeService.isRestricted(claims)) return;
+        verificacionService.resolveCountryForVerificacion(id)
+                .ifPresent(pais -> AdminScopeService.require(claims, pais));
     }
 
     /** POST /admin-panel/verificaciones/{id}/activar — admin activa verificación pendiente */
     @PostMapping("/verificaciones/{id}/activar")
-    public ResponseEntity<?> activarVerificacion(@PathVariable Long id) {
+    public ResponseEntity<?> activarVerificacion(
+            @PathVariable Long id,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireVerificacionScope(claims, id);
         try {
             return ResponseEntity.ok(verificacionService.activarVerificacion(id));
         } catch (IllegalStateException e) {
@@ -162,7 +203,10 @@ public class AdminPanelController {
 
     /** PUT /admin-panel/verificaciones/{id}/cancelar — admin cancela verificacion */
     @PutMapping("/verificaciones/{id}/cancelar")
-    public ResponseEntity<?> cancelarVerificacion(@PathVariable Long id) {
+    public ResponseEntity<?> cancelarVerificacion(
+            @PathVariable Long id,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireVerificacionScope(claims, id);
         try {
             return ResponseEntity.ok(verificacionService.cancelarVerificacion(id));
         } catch (IllegalArgumentException e) {
@@ -172,7 +216,10 @@ public class AdminPanelController {
 
     /** DELETE /admin-panel/verificaciones/{id} — admin elimina registro */
     @DeleteMapping("/verificaciones/{id}")
-    public ResponseEntity<?> eliminarVerificacion(@PathVariable Long id) {
+    public ResponseEntity<?> eliminarVerificacion(
+            @PathVariable Long id,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireVerificacionScope(claims, id);
         try {
             verificacionService.eliminarVerificacion(id);
             return ResponseEntity.noContent().build();

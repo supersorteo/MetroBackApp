@@ -1,5 +1,6 @@
 package com.example.bdMetro.controller;
 
+import static com.example.bdMetro.util.Ownership.isOwner;
 import com.example.bdMetro.entity.Cliente;
 import com.example.bdMetro.entity.Empresa;
 import com.example.bdMetro.entity.EmpresaVerificacion;
@@ -76,6 +77,15 @@ public class EmpresaClienteController {
     private static final Set<String> ALLOWED_IMAGE_EXTS = Set.of(".jpg", ".jpeg", ".png", ".webp", ".gif");
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg", "image/png", "image/webp", "image/gif");
+
+    private Optional<Presupuesto> findOwnedPresupuesto(Long id, String callerCode) {
+        try {
+            return Optional.of(presupuestoService.getPresupuestoById(id))
+                    .filter(found -> isOwner(callerCode, found.getUserCode()));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
 
     private String safeImageExtension(String originalFilename) {
         if (originalFilename == null) throw new IllegalArgumentException("Nombre de archivo nulo");
@@ -325,8 +335,10 @@ public class EmpresaClienteController {
     }
 
     @GetMapping("/empresas/id/{id}")
-    public ResponseEntity<?> getEmpresaById(@PathVariable Long id) {
-        Optional<Empresa> opt = empresaService.getEmpresaById(id);
+    public ResponseEntity<?> getEmpresaById(@PathVariable Long id,
+                                            @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        Optional<Empresa> opt = empresaService.getEmpresaById(id)
+                .filter(found -> isOwner(callerCode, found.getUserCode()));
         if (opt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Empresa no encontrada con ID: " + id));
@@ -373,6 +385,8 @@ public class EmpresaClienteController {
 
     @PostMapping("/empresas")
     public ResponseEntity<?> postEmpresa(@RequestBody Empresa empresa) {
+        // Crear nunca debe sobrescribir: con un id ajeno JPA haría un merge sobre ese registro.
+        empresa.setId(null);
         try {
             if (empresa.getName() == null || empresa.getName().trim().isEmpty()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -483,8 +497,10 @@ public class EmpresaClienteController {
     }
 
     @GetMapping("/clientes/id/{id}")
-    public ResponseEntity<Cliente> getClienteById(@PathVariable Long id) {
+    public ResponseEntity<Cliente> getClienteById(@PathVariable Long id,
+                                                  @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
         return clienteService.getClienteById(id)
+                .filter(found -> isOwner(callerCode, found.getUserCode()))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -496,6 +512,8 @@ public class EmpresaClienteController {
 
     @PostMapping("/clientes")
     public ResponseEntity<?> saveCliente(@RequestBody Cliente cliente) {
+        // Crear nunca debe sobrescribir: con un id ajeno JPA haría un merge sobre ese registro.
+        cliente.setId(null);
         try {
             Cliente savedCliente = clienteService.saveCliente(cliente);
             return ResponseEntity.ok(savedCliente);
@@ -568,8 +586,12 @@ public class EmpresaClienteController {
     // }
 
     @GetMapping("/clientes/by-empresa/{empresaId}")
-    public ResponseEntity<?> getClientesByEmpresaId(@PathVariable Long empresaId) {
-        List<Cliente> clientes = clienteService.getClientesByEmpresaId(empresaId);
+    public ResponseEntity<?> getClientesByEmpresaId(@PathVariable Long empresaId,
+                                                    @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        boolean ownsEmpresa = empresaService.getEmpresaById(empresaId)
+                .filter(found -> isOwner(callerCode, found.getUserCode()))
+                .isPresent();
+        List<Cliente> clientes = ownsEmpresa ? clienteService.getClientesByEmpresaId(empresaId) : List.of();
         if (clientes.isEmpty()) {
             Map<String, String> errorResponse = new HashMap<>();
             errorResponse.put("error", "No se encontraron clientes para la empresa con ID: " + empresaId);
@@ -581,6 +603,7 @@ public class EmpresaClienteController {
 
     @PostMapping("/presupuestos")
     public ResponseEntity<?> savePresupuesto(@RequestBody Presupuesto presupuesto) {
+        presupuesto.setId(null);
         log.debug("[Presupuesto] POST nombre={} clienteId={} tareas={}",
                 presupuesto.getName(),
                 presupuesto.getCliente() != null ? presupuesto.getCliente().getId() : "null",
@@ -591,7 +614,12 @@ public class EmpresaClienteController {
 
 
     @GetMapping("/presupuestos/cliente/{clienteId}")
-    public ResponseEntity<List<Presupuesto>> getPresupuestosByClienteId(@PathVariable Long clienteId) {
+    public ResponseEntity<List<Presupuesto>> getPresupuestosByClienteId(@PathVariable Long clienteId,
+                                                                        @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        boolean ownsCliente = clienteService.getClienteById(clienteId)
+                .filter(found -> isOwner(callerCode, found.getUserCode()))
+                .isPresent();
+        if (!ownsCliente) return ResponseEntity.notFound().build();
         return ResponseEntity.ok(presupuestoService.getPresupuestosByClienteId(clienteId));
     }
 
@@ -604,8 +632,11 @@ public class EmpresaClienteController {
     }
 
     @GetMapping("/presupuestos/{id}")
-    public ResponseEntity<Presupuesto> getPresupuestoById(@PathVariable Long id) {
-        return ResponseEntity.ok(presupuestoService.getPresupuestoById(id));
+    public ResponseEntity<Presupuesto> getPresupuestoById(@PathVariable Long id,
+                                                          @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        return findOwnedPresupuesto(id, callerCode)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @DeleteMapping("/presupuestos/{id}")
@@ -627,7 +658,9 @@ public class EmpresaClienteController {
     @PostMapping("/presupuestos/{presupuestoId}/tareas/{tareaId}")
     public ResponseEntity<?> addTareaToPresupuesto(
             @PathVariable Long presupuestoId,
-            @PathVariable Long tareaId) {
+            @PathVariable Long tareaId,
+            @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        if (findOwnedPresupuesto(presupuestoId, callerCode).isEmpty()) return ResponseEntity.notFound().build();
         try {
             Presupuesto presupuesto = presupuestoService.addTareaToPresupuesto(presupuestoId, tareaId);
             return ResponseEntity.ok(presupuesto);
@@ -639,7 +672,9 @@ public class EmpresaClienteController {
     @DeleteMapping("/presupuestos/{presupuestoId}/tareas/{tareaId}")
     public ResponseEntity<?> removeTareaFromPresupuesto(
             @PathVariable Long presupuestoId,
-            @PathVariable Long tareaId) {
+            @PathVariable Long tareaId,
+            @RequestHeader(value = "X-User-Code", required = false) String callerCode) {
+        if (findOwnedPresupuesto(presupuestoId, callerCode).isEmpty()) return ResponseEntity.notFound().build();
         try {
             Presupuesto presupuesto = presupuestoService.removeTareaFromPresupuesto(presupuestoId, tareaId);
             return ResponseEntity.ok(presupuesto);

@@ -29,6 +29,11 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, "Datos invalidos: " + fields);
     }
 
+    @ExceptionHandler(AdminScopeException.class)
+    public ResponseEntity<Map<String, Object>> handleAdminScope(AdminScopeException ex) {
+        return error(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
     /** Parametros incorrectos o recursos no encontrados — 400 */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {

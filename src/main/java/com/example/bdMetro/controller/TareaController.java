@@ -1,5 +1,9 @@
 package com.example.bdMetro.controller;
 
+import com.example.bdMetro.configuration.AdminAuthInterceptor;
+import com.example.bdMetro.configuration.AdminTokenService;
+import com.example.bdMetro.services.AdminScopeService;
+
 import com.example.bdMetro.entity.Tarea;
 import com.example.bdMetro.services.TareaService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,17 +39,30 @@ public class TareaController {
     }
 
 
+    private void requireTareaScope(AdminTokenService.Claims claims, Long id) {
+        if (!AdminScopeService.isRestricted(claims)) return;
+        tareaService.getTareaById(id).ifPresent(t -> AdminScopeService.require(claims, t.getPais()));
+    }
+
     @PostMapping
-    public Tarea addTarea(@RequestBody Tarea tarea) {
+    public Tarea addTarea(@RequestBody Tarea tarea,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, tarea.getPais());
+        tarea.setId(null);
         return tareaService.addTarea(tarea);
     }
 
-    @PutMapping("/{id}") public Tarea updateTarea(@PathVariable Long id, @RequestBody Tarea tareaDetails) {
+    @PutMapping("/{id}") public Tarea updateTarea(@PathVariable Long id, @RequestBody Tarea tareaDetails,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireTareaScope(claims, id);
+        AdminScopeService.require(claims, tareaDetails.getPais());
         return tareaService.updateTarea(id, tareaDetails);
     }
 
     @DeleteMapping("/{id}")
-    public void deleteTarea(@PathVariable Long id) {
+    public void deleteTarea(@PathVariable Long id,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireTareaScope(claims, id);
         tareaService.deleteTarea(id);
     }
 

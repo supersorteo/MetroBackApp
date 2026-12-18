@@ -94,6 +94,10 @@ public class PrecioMaterialService {
         return precioMaterialRepository.findDistinctCategoriasByPais(pais);
     }
 
+    public java.util.Optional<PrecioMaterial> findById(Long id) {
+        return precioMaterialRepository.findById(id);
+    }
+
     public PrecioMaterial create(PrecioMaterial pm) {
         return precioMaterialRepository.save(pm);
     }

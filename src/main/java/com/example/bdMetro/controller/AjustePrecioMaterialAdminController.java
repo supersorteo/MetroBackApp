@@ -1,5 +1,9 @@
 package com.example.bdMetro.controller;
 
+import com.example.bdMetro.configuration.AdminAuthInterceptor;
+import com.example.bdMetro.configuration.AdminTokenService;
+import com.example.bdMetro.services.AdminScopeService;
+
 import com.example.bdMetro.entity.AjustePrecioMaterialAdminHistorial;
 import com.example.bdMetro.services.AjustePrecioMaterialAdminService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +30,9 @@ public class AjustePrecioMaterialAdminController {
             java.util.Set.of("subir", "bajar", "reestablecer");
 
     @PostMapping
-    public ResponseEntity<Map<String, Object>> aplicarAjuste(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Map<String, Object>> aplicarAjuste(@RequestBody Map<String, Object> body,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, (String) body.get("pais"));
         String pais = (String) body.get("pais");
         String tipo = (String) body.get("tipo");
 

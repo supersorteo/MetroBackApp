@@ -1,7 +1,11 @@
 package com.example.bdMetro.controller;
 
+import com.example.bdMetro.configuration.AdminAuthInterceptor;
+import com.example.bdMetro.configuration.AdminScopeException;
+import com.example.bdMetro.configuration.AdminTokenService;
 import com.example.bdMetro.dto.UserDataSummaryDto;
 import com.example.bdMetro.entity.AccessCode;
+import com.example.bdMetro.services.AdminScopeService;
 import com.example.bdMetro.services.AdminSseService;
 import com.example.bdMetro.services.AuthenticationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,14 +30,19 @@ public class AuthenticationController {
     @Autowired
     private AdminSseService adminSseService;
 
-    @Value("${ADMIN_SSE_TOKEN:}")
-    private String adminSseToken;
+    @Autowired
+    private AdminTokenService tokenService;
+
+    @PostMapping("/admin/events/ticket")
+    public Map<String, String> createEventsTicket(
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        // Sin claims (modo observe/off) el stream no exige pase
+        return Map.of("ticket", claims == null ? ""
+                : tokenService.issue(claims.subject(), AdminTokenService.ROLE_SSE, claims.pais(), 1));
+    }
 
     @GetMapping(value = "/admin/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<SseEmitter> streamAdminEvents(@RequestParam(required = false) String token) {
-        if (!adminSseToken.isBlank() && !adminSseToken.equals(token)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    public ResponseEntity<SseEmitter> streamAdminEvents() {
         return ResponseEntity.ok(adminSseService.subscribe());
     }
 
@@ -103,7 +112,9 @@ public class AuthenticationController {
     }
 
     @PostMapping("/agg-codes")
-    public ResponseEntity<Map<String, String>> agregarCodes(@RequestBody List<AccessCode> accessCodes) {
+    public ResponseEntity<Map<String, String>> agregarCodes(@RequestBody List<AccessCode> accessCodes,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        accessCodes.forEach(c -> AdminScopeService.require(claims, c.getPais()));
         Map<String, String> response = new HashMap<>();
         try {
             authenticationService.agregarCodes(accessCodes);
@@ -119,7 +130,9 @@ public class AuthenticationController {
     }
 
     @PostMapping("/agg-code")
-    public ResponseEntity<Map<String, String>> agregarCode(@RequestBody AccessCode accessCode) {
+    public ResponseEntity<Map<String, String>> agregarCode(@RequestBody AccessCode accessCode,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminScopeService.require(claims, accessCode.getPais());
         Map<String, String> response = new HashMap<>();
         try {
             AccessCode nuevoCode = authenticationService.agregarCode(accessCode);
@@ -219,7 +232,9 @@ public class AuthenticationController {
     }
 
     @GetMapping("/codes/{code}/sessions")
-    public ResponseEntity<?> getActiveSessions(@PathVariable String code) {
+    public ResponseEntity<?> getActiveSessions(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         AccessCode ac = authenticationService.getCode(code);
         if (ac == null) return ResponseEntity.notFound().build();
         int active = authenticationService.getActiveSessionCount(code);
@@ -228,16 +243,21 @@ public class AuthenticationController {
     }
 
     @GetMapping("/sessions/summary")
-    public ResponseEntity<Map<String, Integer>> getSessionsSummary(@RequestParam List<String> codes) {
+    public ResponseEntity<Map<String, Integer>> getSessionsSummary(@RequestParam List<String> codes,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+
         Map<String, Integer> result = new HashMap<>();
         for (String code : codes) {
+            if (!isCodeVisible(claims, code)) continue;
             result.put(code, authenticationService.getActiveSessionCount(code));
         }
         return ResponseEntity.ok(result);
     }
 
     @DeleteMapping("/codes/{code}/sessions")
-    public ResponseEntity<Void> terminateAllSessions(@PathVariable String code) {
+    public ResponseEntity<Void> terminateAllSessions(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         authenticationService.terminateAllSessions(code);
         return ResponseEntity.noContent().build();
     }
@@ -245,8 +265,31 @@ public class AuthenticationController {
 
 
 
+    private boolean isCodeVisible(AdminTokenService.Claims claims, String code) {
+        if (!AdminScopeService.isRestricted(claims)) return true;
+        AccessCode current = authenticationService.getCode(code);
+        return current == null || AdminScopeService.allows(claims, current.getPais());
+    }
+
+    private void requireCodeScope(AdminTokenService.Claims claims, String code) {
+        if (!isCodeVisible(claims, code)) throw new AdminScopeException();
+    }
+
+    private boolean isWithinAdminCountry(AdminTokenService.Claims claims, String code, String newPais) {
+        AccessCode current = authenticationService.getCode(code);
+        if (current != null && !AdminScopeService.allows(claims, current.getPais())) return false;
+        return newPais == null || newPais.isBlank() || AdminScopeService.allows(claims, newPais);
+    }
+
     @PutMapping("/codes/{code}")
-    public ResponseEntity<Map<String, String>> updateCode(@PathVariable String code, @RequestBody Map<String, String> request) {
+    public ResponseEntity<Map<String, String>> updateCode(
+            @PathVariable String code,
+            @RequestBody Map<String, String> request,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        if (AdminScopeService.isRestricted(claims) && !isWithinAdminCountry(claims, code, request.get("pais"))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Solo podés editar usuarios de tu país"));
+        }
         String email = request.get("email");
         String username = request.get("username");
         String telefono = request.get("telefono");
@@ -309,19 +352,25 @@ public class AuthenticationController {
     }
 
     @DeleteMapping("/codes/{code}")
-    public void deleteCode(@PathVariable String code) {
+    public void deleteCode(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         authenticationService.deleteCode(code);
     }
 
     @GetMapping("/codes/{code}/summary")
-    public ResponseEntity<?> getUserDataSummary(@PathVariable String code) {
+    public ResponseEntity<?> getUserDataSummary(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         UserDataSummaryDto summary = authenticationService.getUserDataSummary(code);
         if (summary == null) return ResponseEntity.noContent().build();
         return ResponseEntity.ok(summary);
     }
 
     @DeleteMapping("/codes/{code}/full")
-    public ResponseEntity<?> deleteUserData(@PathVariable String code) {
+    public ResponseEntity<?> deleteUserData(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         try {
             authenticationService.deleteUserData(code);
             return ResponseEntity.noContent().build();
@@ -333,7 +382,9 @@ public class AuthenticationController {
 
     // Edición de fechas desde el panel de administración.
     @PatchMapping("/codes/{code}/expiry")
-    public ResponseEntity<?> setExpiry(@PathVariable String code, @RequestBody Map<String, String> body) {
+    public ResponseEntity<?> setExpiry(@PathVariable String code, @RequestBody Map<String, String> body,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         String vencStr = body.get("fechaVencimiento");
         String regStr  = body.get("fechaRegistro");
         if (vencStr == null || vencStr.isBlank())
@@ -356,7 +407,9 @@ public class AuthenticationController {
     }
 
     @PatchMapping("/codes/{code}/max-devices")
-    public ResponseEntity<?> updateMaxDevices(@PathVariable String code, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> updateMaxDevices(@PathVariable String code, @RequestBody Map<String, Object> body,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         try {
             AccessCode ac = authenticationService.getCode(code);
             if (ac == null) return ResponseEntity.notFound().build();
@@ -373,7 +426,9 @@ public class AuthenticationController {
     }
 
     @PatchMapping("/codes/{code}/disable")
-    public ResponseEntity<?> disableCode(@PathVariable String code) {
+    public ResponseEntity<?> disableCode(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         try {
             AccessCode ac = authenticationService.disableCode(code);
             return ResponseEntity.ok(Map.of("code", ac.getCode(), "disabled", ac.isDisabled()));
@@ -383,7 +438,9 @@ public class AuthenticationController {
     }
 
     @PatchMapping("/codes/{code}/enable")
-    public ResponseEntity<?> enableCode(@PathVariable String code) {
+    public ResponseEntity<?> enableCode(@PathVariable String code,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, code);
         try {
             AccessCode ac = authenticationService.enableCode(code);
             return ResponseEntity.ok(Map.of("code", ac.getCode(), "disabled", ac.isDisabled()));
@@ -432,7 +489,10 @@ public class AuthenticationController {
     @PostMapping("/admin/codes/{sourceCode}/force-migrate-to/{destCode}")
     public ResponseEntity<?> forceMigrate(
             @PathVariable String sourceCode,
-            @PathVariable String destCode) {
+            @PathVariable String destCode,
+            @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        requireCodeScope(claims, sourceCode);
+        requireCodeScope(claims, destCode);
         try {
             authenticationService.forceMigrate(sourceCode, destCode);
             return ResponseEntity.ok(Map.of("message", "Migración completada"));

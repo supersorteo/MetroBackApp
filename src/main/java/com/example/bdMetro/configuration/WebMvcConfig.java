@@ -9,11 +9,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final ExpiryInterceptor expiryInterceptor;
     private final RateLimitInterceptor rateLimitInterceptor;
+    private final AdminAuthInterceptor adminAuthInterceptor;
+    private final LoginRateLimitInterceptor loginRateLimitInterceptor;
 
     public WebMvcConfig(ExpiryInterceptor expiryInterceptor,
-                        RateLimitInterceptor rateLimitInterceptor) {
+                        RateLimitInterceptor rateLimitInterceptor,
+                        AdminAuthInterceptor adminAuthInterceptor,
+                        LoginRateLimitInterceptor loginRateLimitInterceptor) {
         this.expiryInterceptor = expiryInterceptor;
         this.rateLimitInterceptor = rateLimitInterceptor;
+        this.adminAuthInterceptor = adminAuthInterceptor;
+        this.loginRateLimitInterceptor = loginRateLimitInterceptor;
     }
 
     @Override
@@ -28,5 +34,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/auth/**");
+
+        registry.addInterceptor(loginRateLimitInterceptor)
+                .addPathPatterns("/admin-panel/login", "/owner/login");
+
+        registry.addInterceptor(adminAuthInterceptor)
+                .addPathPatterns("/admin-panel", "/admin-panel/**", "/owner/**", "/auth/**", "/api/**")
+                .order(0);
     }
 }

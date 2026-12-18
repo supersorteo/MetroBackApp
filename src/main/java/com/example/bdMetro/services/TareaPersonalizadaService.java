@@ -17,7 +17,13 @@ public class TareaPersonalizadaService {
         return repository.findByUserCodeAndDeletedFalse(userCode);
     }
 
+    public java.util.Optional<TareaPersonalizada> getById(Long id) {
+        return repository.findById(id);
+    }
+
     public TareaPersonalizada create(TareaPersonalizada tarea) {
+        // Crear nunca debe sobrescribir: con un id ajeno JPA haría un merge sobre ese registro.
+        tarea.setId(null);
         tarea.setDeleted(false);
         return repository.save(tarea);
     }

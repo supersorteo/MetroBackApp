@@ -181,6 +181,18 @@ public class EmpresaVerificacionService {
         return repo.save(ev);
     }
 
+    public String resolveCountryForEmpresa(Long empresaId) {
+        return empresaService.getEmpresaById(empresaId)
+                .map(e -> accessCodeRepository.findByCodeIgnoreCase(e.getUserCode()))
+                .map(AccessCode::getPais)
+                .map(CountryCatalog::normalizeCode)
+                .orElse("AR");
+    }
+
+    public java.util.Optional<String> resolveCountryForVerificacion(Long id) {
+        return repo.findById(id).map(ev -> resolveCountryForEmpresa(ev.getEmpresaId()));
+    }
+
     public String resolveCountryForUser(String userCode) {
         AccessCode ac = accessCodeRepository.findByCode(userCode);
         return (ac != null && ac.getPais() != null) ? CountryCatalog.normalizeCode(ac.getPais()) : "AR";
