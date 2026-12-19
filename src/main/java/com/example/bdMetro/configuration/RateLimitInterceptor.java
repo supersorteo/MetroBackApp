@@ -24,6 +24,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest req,
                              HttpServletResponse res,
                              Object handler) throws Exception {
+        // El redespacho async (cierre del stream SSE) ya fue controlado; la respuesta está abierta y no admite otro rechazo
+        if (req.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC) return true;
         String ip = getClientIp(req);
         Bucket bucket = buckets.get(ip, k ->
             Bucket.builder()

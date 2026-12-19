@@ -2,6 +2,7 @@ package com.example.bdMetro.configuration;
 
 import com.example.bdMetro.util.CountryCatalog;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -92,6 +93,8 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         if ("OPTIONS".equals(request.getMethod())) return true;
+        // El redespacho async (cierre del stream SSE) ya fue controlado; la respuesta está abierta y no admite otro rechazo
+        if (request.getDispatcherType() == DispatcherType.ASYNC) return true;
 
         String method = request.getMethod();
         final String path = normalizedPath(request);

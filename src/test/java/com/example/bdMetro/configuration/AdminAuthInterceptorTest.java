@@ -120,6 +120,14 @@ class AdminAuthInterceptorTest {
         assertEquals(200, call(i, "POST", "/auth/admin/events/ticket", session));
     }
 
+    @Test
+    void asyncRedispatchOfAnOpenStreamIsNotCheckedAgain() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/auth/admin/events");
+        req.setDispatcherType(jakarta.servlet.DispatcherType.ASYNC);
+        req.setParameter("ticket", tokens.issue("ar", AdminTokenService.ROLE_SSE, "AR", -1));
+        assertTrue(interceptor("enforce").preHandle(req, new MockHttpServletResponse(), new Object()));
+    }
+
     private int stream(AdminAuthInterceptor i, String param, String value) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/auth/admin/events");
         req.setParameter(param, value);
