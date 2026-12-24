@@ -36,7 +36,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/auth/**");
 
         registry.addInterceptor(loginRateLimitInterceptor)
-                .addPathPatterns("/admin-panel/login", "/owner/login");
+                .addPathPatterns("/admin-panel/login", "/owner/login", "/auth/recover-code");
 
         registry.addInterceptor(adminAuthInterceptor)
                 .addPathPatterns("/admin-panel", "/admin-panel/**", "/owner/**", "/auth/**", "/api/**")

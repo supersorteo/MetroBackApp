@@ -408,6 +408,14 @@ public class AuthenticationService {
         return normalizedRequestedCountry;
     }
 
+    public AccessCode recoverCodeByEmail(String email) {
+        String normalized = normalizeEmail(email);
+        if (normalized == null || !normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            return null;
+        }
+        return accessCodeRepository.findByEmail(normalized);
+    }
+
     private String normalizeEmail(String email) {
         if (email == null) {
             return null;

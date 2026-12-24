@@ -333,6 +333,21 @@ public class AuthenticationController {
         }
     }
 
+    @PostMapping("/recover-code")
+    public ResponseEntity<?> recoverCode(@RequestBody Map<String, String> request) {
+        AccessCode ac = authenticationService.recoverCodeByEmail(request.get("email"));
+        if (ac == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "No encontramos un código registrado con ese correo."));
+        }
+        if (ac.isDisabled()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Tu código está desactivado. Contactá al administrador."));
+        }
+        boolean vencido = ac.getFechaVencimiento() != null && ac.getFechaVencimiento().isBefore(LocalDate.now());
+        return ResponseEntity.ok(Map.of("code", ac.getCode(), "vencido", vencido));
+    }
+
     @PostMapping("/reactivate")
     public ResponseEntity<?> reactivateCode(@RequestBody Map<String, String> request) {
         String expiredCode = request.get("expiredCode");
