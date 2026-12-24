@@ -1,6 +1,6 @@
 package com.example.bdMetro.controller;
 
-import com.example.bdMetro.configuration.LoginRateLimitInterceptor;
+import com.example.bdMetro.configuration.RecoverCodeRateLimitInterceptor;
 import com.example.bdMetro.entity.AccessCode;
 import com.example.bdMetro.repository.AccessCodeRepository;
 import com.example.bdMetro.services.AuthenticationService;
@@ -64,23 +64,37 @@ class RecoverCodeTest {
     }
 
     @Test
-    void unknownBlankNullAndMalformedAre404() {
-        assertEquals(404, recover("otro@mail.com").getStatusCode().value());
-        assertEquals(404, recover("").getStatusCode().value());
-        assertEquals(404, recover(null).getStatusCode().value());
-        assertEquals(404, recover("no-es-correo").getStatusCode().value());
+    void unknownEmailIs404() {
+        ResponseEntity<?> r = recover("otro@mail.com");
+        assertEquals(404, r.getStatusCode().value());
+        assertTrue(((Map<?, ?>) r.getBody()).get("message").toString().contains("no está registrado"));
     }
 
     @Test
-    void rateLimitReturns429AfterEightPosts() throws Exception {
-        LoginRateLimitInterceptor in = new LoginRateLimitInterceptor();
-        int last = 200;
-        for (int i = 0; i < 9; i++) {
-            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/auth/recover-code");
-            req.addHeader("X-Forwarded-For", "9.9.9.9");
-            MockHttpServletResponse res = new MockHttpServletResponse();
-            if (!in.preHandle(req, res, new Object())) last = res.getStatus();
-        }
-        assertEquals(429, last);
+    void blankNullAndMalformedAre400() {
+        assertEquals(400, recover("").getStatusCode().value());
+        assertEquals(400, recover(null).getStatusCode().value());
+        assertEquals(400, recover("no-es-correo").getStatusCode().value());
+    }
+
+    private int post(RecoverCodeRateLimitInterceptor in, String ip, MockHttpServletResponse[] out) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/auth/recover-code");
+        req.addHeader("X-Forwarded-For", ip);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        out[0] = res;
+        return in.preHandle(req, res, new Object()) ? 200 : res.getStatus();
+    }
+
+    @Test
+    void rateLimitBlocksSixthAttemptWithRetryInfoAndIsPerIp() throws Exception {
+        RecoverCodeRateLimitInterceptor in = new RecoverCodeRateLimitInterceptor();
+        MockHttpServletResponse[] out = new MockHttpServletResponse[1];
+        for (int i = 0; i < 5; i++) assertEquals(200, post(in, "9.9.9.9", out));
+        assertEquals(429, post(in, "9.9.9.9", out));
+        assertTrue(Long.parseLong(out[0].getHeader("Retry-After")) > 0);
+        String body = out[0].getContentAsString();
+        assertTrue(body.contains("retryAfterSeconds"));
+        assertTrue(body.contains("10 minutos"));
+        assertEquals(200, post(in, "8.8.8.8", out));
     }
 }

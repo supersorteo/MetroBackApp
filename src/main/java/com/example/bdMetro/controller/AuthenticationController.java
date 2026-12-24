@@ -66,7 +66,7 @@ public class AuthenticationController {
                     .body(Map.of("email", "Código existe pero no asignado a un usuario"));
         } else if (accessCode.isDisabled()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("email", "Código desactivado. Contactá al administrador."));
+                    .body(Map.of("email", "Código desactivado. Contactá al administrador por WhatsApp."));
         }
 
         // Crear o refrescar sesión (omitir en modo demo — deviceId nulo o "demo")
@@ -335,14 +335,19 @@ public class AuthenticationController {
 
     @PostMapping("/recover-code")
     public ResponseEntity<?> recoverCode(@RequestBody Map<String, String> request) {
-        AccessCode ac = authenticationService.recoverCodeByEmail(request.get("email"));
+        String email = request.get("email");
+        if (!authenticationService.isValidEmailFormat(email)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Ingresá un correo válido (ejemplo: nombre@dominio.com)."));
+        }
+        AccessCode ac = authenticationService.recoverCodeByEmail(email);
         if (ac == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("message", "No encontramos un código registrado con ese correo."));
+                    .body(Map.of("message", "Ese correo no está registrado en METRO. Revisá que esté bien escrito o escribinos por WhatsApp si todavía no tenés código."));
         }
         if (ac.isDisabled()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Tu código está desactivado. Contactá al administrador."));
+                    .body(Map.of("message", "Tu código está desactivado. Contactá al administrador por WhatsApp."));
         }
         boolean vencido = ac.getFechaVencimiento() != null && ac.getFechaVencimiento().isBefore(LocalDate.now());
         return ResponseEntity.ok(Map.of("code", ac.getCode(), "vencido", vencido));

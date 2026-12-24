@@ -408,12 +408,14 @@ public class AuthenticationService {
         return normalizedRequestedCountry;
     }
 
+    public boolean isValidEmailFormat(String email) {
+        String normalized = normalizeEmail(email);
+        return normalized != null && normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    }
+
     public AccessCode recoverCodeByEmail(String email) {
         String normalized = normalizeEmail(email);
-        if (normalized == null || !normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            return null;
-        }
-        return accessCodeRepository.findByEmail(normalized);
+        return normalized == null ? null : accessCodeRepository.findByEmail(normalized);
     }
 
     private String normalizeEmail(String email) {
