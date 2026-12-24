@@ -33,6 +33,7 @@ class AdminAuthInterceptorTest {
         assertEquals(200, call(i, "GET", "/admin-panel/pais/AR/mensaje", null));
         assertEquals(200, call(i, "GET", "/admin-panel/fx-rate/ARS", null));
         assertEquals(200, call(i, "POST", "/auth/login", null));
+        assertEquals(200, call(i, "POST", "/auth/recover-code", null));
         assertEquals(200, call(i, "POST", "/auth/codes", null));
         assertEquals(200, call(i, "GET", "/auth/codes/ABC123", null));
         assertEquals(200, call(i, "GET", "/auth/codes/ABC123/status", null));
