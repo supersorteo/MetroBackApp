@@ -135,7 +135,7 @@ public class AdminPanelController {
                         .contentType(MediaType.APPLICATION_PDF)
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + p.getNombreArchivo() + "\"")
                         .header("X-Content-Type-Options", "nosniff")
-                        .cacheControl(CacheControl.noCache())
+                        .cacheControl(CacheControl.noStore())
                         .eTag("\"" + p.getActualizadoEn().toString() + "\"")
                         .body(p.getContenido()))
                 .orElse(ResponseEntity.notFound().build());

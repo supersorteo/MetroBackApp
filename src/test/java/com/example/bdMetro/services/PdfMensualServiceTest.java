@@ -98,4 +98,24 @@ class PdfMensualServiceTest {
         service.borrar("ar");
         assertEquals(false, service.metadatos("ar").get("existe"));
     }
+
+    @Test
+    void consecutiveUploadsChangeTheVersionStamp() throws Exception {
+        service.guardar("ar", pdf(), "a.pdf", 11, 2026);
+        String first = service.metadatos("ar").get("actualizadoEn").toString();
+        Thread.sleep(5);
+        service.guardar("ar", pdf(), "b.pdf", 12, 2026);
+        assertNotEquals(first, service.metadatos("ar").get("actualizadoEn").toString());
+    }
+
+    @Test
+    void fileEndpointIsNeverCached() {
+        service.guardar("ar", pdf(), "a.pdf", 11, 2026);
+        com.example.bdMetro.controller.AdminPanelController c = new com.example.bdMetro.controller.AdminPanelController();
+        ReflectionTestUtils.setField(c, "pdfMensualService", service);
+        var r = c.getPdfMensualArchivo("ar");
+        assertEquals(200, r.getStatusCode().value());
+        assertTrue(r.getHeaders().getCacheControl().contains("no-store"));
+        assertNotNull(r.getHeaders().getETag());
+    }
 }
