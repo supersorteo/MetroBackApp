@@ -34,6 +34,8 @@ class AdminAuthInterceptorTest {
         assertEquals(200, call(i, "GET", "/admin-panel/fx-rate/ARS", null));
         assertEquals(200, call(i, "POST", "/auth/login", null));
         assertEquals(200, call(i, "POST", "/auth/recover-code", null));
+        assertEquals(200, call(i, "GET", "/admin-panel/pais/ar/pdf-mensual", null));
+        assertEquals(200, call(i, "GET", "/admin-panel/pais/ar/pdf-mensual/archivo", null));
         assertEquals(200, call(i, "POST", "/auth/codes", null));
         assertEquals(200, call(i, "GET", "/auth/codes/ABC123", null));
         assertEquals(200, call(i, "GET", "/auth/codes/ABC123/status", null));
@@ -67,6 +69,8 @@ class AdminAuthInterceptorTest {
         assertEquals(401, call(i, "GET", "/api/precios-materiales/admin", null));
         assertEquals(401, call(i, "POST", "/api/ajuste-precio-admin", null));
         assertEquals(401, call(i, "GET", "/owner/admins", null));
+        assertEquals(401, call(i, "PUT", "/admin-panel/ar/pdf-mensual", null));
+        assertEquals(401, call(i, "DELETE", "/admin-panel/ar/pdf-mensual", null));
     }
 
     @Test
@@ -90,6 +94,9 @@ class AdminAuthInterceptorTest {
         assertEquals(200, call(i, "PUT", "/admin-panel/ar/limits", ar));
         assertEquals(403, call(i, "PUT", "/admin-panel/uy", ar));
         assertEquals(403, call(i, "PUT", "/admin-panel/uy/mensaje", ar));
+        assertEquals(200, call(i, "PUT", "/admin-panel/ar/pdf-mensual", ar));
+        assertEquals(403, call(i, "PUT", "/admin-panel/uy/pdf-mensual", ar));
+        assertEquals(403, call(i, "DELETE", "/admin-panel/uy/pdf-mensual", ar));
         assertEquals(200, call(i, "GET", "/auth/codes/pais/AR", ar));
         assertEquals(403, call(i, "GET", "/auth/codes/pais/UY", ar));
         assertEquals(403, call(i, "GET", "/admin-panel", ar));

@@ -40,6 +40,7 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         on("/admin-panel/pais/*", "GET"),
         on("/admin-panel/*/limits", "PUT"),
         on("/admin-panel/*/mensaje", "PUT"),
+        on("/admin-panel/*/pdf-mensual", "PUT", "DELETE"),
         any("/admin-panel/verificaciones"),
         any("/admin-panel/verificaciones-pendientes"),
         any("/admin-panel/verificaciones/**"),

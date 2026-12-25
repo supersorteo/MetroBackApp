@@ -10,6 +10,11 @@ import com.example.bdMetro.services.AdminPanelService;
 import com.example.bdMetro.services.AdminScopeService;
 import com.example.bdMetro.services.AdminSseService;
 import com.example.bdMetro.services.EmpresaVerificacionService;
+import com.example.bdMetro.services.PdfMensualService;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -42,6 +47,9 @@ public class AdminPanelController {
 
     @Autowired
     private EmpresaVerificacionService verificacionService;
+
+    @Autowired
+    private PdfMensualService pdfMensualService;
 
     /** GET /admin-panel — todos los admins */
     @GetMapping
@@ -111,6 +119,54 @@ public class AdminPanelController {
         return adminPanelService.updateLimits(id, payload)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/pais/{pais}/pdf-mensual")
+    public ResponseEntity<Map<String, Object>> getPdfMensual(@PathVariable String pais) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache())
+                .body(pdfMensualService.metadatos(pais));
+    }
+
+    @GetMapping("/pais/{pais}/pdf-mensual/archivo")
+    public ResponseEntity<byte[]> getPdfMensualArchivo(@PathVariable String pais) {
+        return pdfMensualService.archivo(pais)
+                .map(p -> ResponseEntity.ok()
+                        .contentType(MediaType.APPLICATION_PDF)
+                        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + p.getNombreArchivo() + "\"")
+                        .header("X-Content-Type-Options", "nosniff")
+                        .cacheControl(CacheControl.noCache())
+                        .eTag("\"" + p.getActualizadoEn().toString() + "\"")
+                        .body(p.getContenido()))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PutMapping("/{id}/pdf-mensual")
+    public ResponseEntity<?> putPdfMensual(@PathVariable String id,
+                                           @RequestParam("file") MultipartFile file,
+                                           @RequestParam("mes") Integer mes,
+                                           @RequestParam("anio") Integer anio,
+                                           @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminPanel admin = adminPanelService.getById(id).orElse(null);
+        if (admin == null) return ResponseEntity.notFound().build();
+        AdminScopeService.require(claims, admin.getPais());
+        try {
+            return ResponseEntity.ok(pdfMensualService.guardar(admin.getPais(), file.getBytes(), file.getOriginalFilename(), mes, anio));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (java.io.IOException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo leer el archivo."));
+        }
+    }
+
+    @DeleteMapping("/{id}/pdf-mensual")
+    public ResponseEntity<?> deletePdfMensual(@PathVariable String id,
+                                              @RequestAttribute(name = AdminAuthInterceptor.CLAIMS_ATTR, required = false) AdminTokenService.Claims claims) {
+        AdminPanel admin = adminPanelService.getById(id).orElse(null);
+        if (admin == null) return ResponseEntity.notFound().build();
+        AdminScopeService.require(claims, admin.getPais());
+        pdfMensualService.borrar(admin.getPais());
+        return ResponseEntity.noContent().build();
     }
 
     /** GET /admin-panel/pais/{pais}/mensaje — mensaje burbuja (público, lo usa el login) */
