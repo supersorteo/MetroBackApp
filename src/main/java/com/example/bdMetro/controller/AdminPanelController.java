@@ -141,6 +141,17 @@ public class AdminPanelController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @GetMapping("/pais/{pais}/pdf-mensual/datos")
+    public ResponseEntity<Map<String, Object>> getPdfMensualDatos(@PathVariable String pais) {
+        return pdfMensualService.archivo(pais)
+                .map(p -> ResponseEntity.ok()
+                        .cacheControl(CacheControl.noStore())
+                        .<Map<String, Object>>body(Map.of(
+                                "version", p.getActualizadoEn().toString(),
+                                "contenido", p.getContenido())))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @PutMapping("/{id}/pdf-mensual")
     public ResponseEntity<?> putPdfMensual(@PathVariable String id,
                                            @RequestParam("file") MultipartFile file,
